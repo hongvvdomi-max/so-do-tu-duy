@@ -69,6 +69,23 @@ textarea.big{width:100%;min-height:160px;font:16px/1.5 "Be Vietnam Pro",system-u
 .mrow.on{background:var(--chip)}
 .mrow .row{flex:1}
 .tag{display:inline-block;font-size:12px;padding:0 7px;border-radius:6px;background:var(--acc);color:#fff;vertical-align:2px;margin-left:6px}
+#q{width:100%;height:46px;font:16px "Be Vietnam Pro",system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:0 14px;margin-bottom:10px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;margin:0 -2px;scrollbar-width:none}
+.chips button{flex:none;height:36px;padding:0 14px;border-radius:18px;background:var(--chip);font-size:14px;font-weight:500;white-space:nowrap}
+.chips button.on{background:var(--ink);color:var(--paper)}
+.chips button.add{background:none;border:1.5px dashed var(--line);color:var(--mute)}
+.fbar[hidden]{display:none}
+.fbar{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);padding:0 4px 6px}
+.fbar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fbar button{height:34px;padding:0 10px;border-radius:10px;background:var(--chip);font-size:13.5px;color:var(--ink)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.acts .row{background:var(--chip);min-height:46px;padding:6px 10px;font-size:14.5px;gap:8px}
+.mrow .row b{font-weight:600}
+.mrow .pin{color:var(--acc);font-size:13px;margin-right:4px}
+.hit{color:var(--acc)}
+.empty{color:var(--mute);font-size:14px;text-align:center;padding:24px 10px}
+.row.dng{color:#e5484d}
+#inp{width:100%;height:48px;font:16px "Be Vietnam Pro",system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:0 14px}
 .sync{font-size:13px;color:var(--mute);padding:10px 10px 0}
 .hint{font-size:13px;color:var(--mute);margin:4px 0 0}
 #toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;pointer-events:none;max-width:90%}
@@ -106,8 +123,13 @@ textarea.big{width:100%;min-height:160px;font:16px/1.5 "Be Vietnam Pro",system-u
 <div class="scrim" id="sMaps" hidden>
   <div class="sh left" role="dialog" aria-label="Sơ đồ của bạn">
     <h2>Sơ đồ của bạn</h2>
-    <button class="row" id="bNew"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="t"><b>Tạo sơ đồ mới</b></span></button>
-    <button class="row" id="bImp"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="t">Tạo từ dàn ý dán vào</span></button>
+    <input id="q" type="search" placeholder="Tìm tên sơ đồ hoặc ý bên trong" autocomplete="off" enterkeyhint="search">
+    <div class="chips" id="chips"></div>
+    <div class="fbar" id="fbar" hidden><span id="fname"></span><button id="fRen">Đổi tên</button><button id="fDel">Xóa thư mục</button></div>
+    <div class="acts">
+      <button class="row" id="bNew"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="t"><b>Sơ đồ mới</b></span></button>
+      <button class="row" id="bImp"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="t">Từ dàn ý</span></button>
+    </div>
     <div class="mlist" id="mlist"></div>
     <p class="sync" id="sync">Dữ liệu lưu ngay trên máy này. Thỉnh thoảng nên tải bản sao lưu (nút ⋯) để phòng mất máy.</p>
   </div>
@@ -183,6 +205,39 @@ textarea.big{width:100%;min-height:160px;font:16px/1.5 "Be Vietnam Pro",system-u
     <h2 id="askT">Xóa sơ đồ?</h2>
     <p class="hint" id="askP" style="font-size:15px"></p>
     <div class="btns"><button class="b dng" id="askOk">Xóa</button><button class="b" data-close>Hủy</button></div>
+  </div>
+</div>
+
+<!-- Thao tác với một sơ đồ -->
+<div class="scrim" id="sAct" hidden>
+  <div class="sh" role="dialog" aria-label="Thao tác với sơ đồ">
+    <div class="grab"></div>
+    <h2 id="actT">Sơ đồ</h2>
+    <button class="row" data-x="open"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="t">Mở sơ đồ</span></button>
+    <button class="row" data-x="ren"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg><span class="t">Đổi tên</span></button>
+    <button class="row" data-x="pin"><svg class="i" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 4 4H6l4-4zM12 14v6"/></svg><span class="t" id="actPin">Ghim lên đầu</span></button>
+    <button class="row" data-x="move"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="t">Chuyển vào thư mục<small id="actF"></small></span></button>
+    <button class="row" data-x="dup"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span class="t">Nhân bản sơ đồ</span></button>
+    <button class="row dng" data-x="del"><svg class="i" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/></svg><span class="t">Xóa sơ đồ</span></button>
+  </div>
+</div>
+
+<!-- Chọn thư mục -->
+<div class="scrim" id="sPick" hidden>
+  <div class="sh" role="dialog" aria-label="Chọn thư mục">
+    <div class="grab"></div>
+    <h2>Chuyển vào thư mục</h2>
+    <div id="pick"></div>
+  </div>
+</div>
+
+<!-- Nhập tên -->
+<div class="scrim" id="sInp" hidden>
+  <div class="sh" role="dialog" aria-label="Nhập tên">
+    <div class="grab"></div>
+    <h2 id="inpT">Tên</h2>
+    <form id="inpF"><input id="inp" autocomplete="off" enterkeyhint="done">
+    <div class="btns"><button class="b pri" type="submit">Lưu</button><button class="b" type="button" data-close>Hủy</button></div></form>
   </div>
 </div>
 
@@ -621,42 +676,114 @@ $('#noteOk').addEventListener('click', () => {
 
 /* ---------- nhiều sơ đồ ---------- */
 const fmtT = t => { if (!t) return 'Mẫu'; const d = new Date(t), n = new Date(); return d.toDateString() === n.toDateString() ? 'Hôm nay ' + d.toLocaleTimeString('vi-VN', {hour: '2-digit', minute: '2-digit'}) : d.toLocaleDateString('vi-VN'); };
+if (!Array.isArray(store.folders)) store.folders = [];
+let fsel = 'all', actId = null;
+const fname = id => store.folders.find(f => f.id === id)?.name;
+const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
+const mTitle = m => m.root.text.split('\n')[0];
+function ask(title, val, cb) {
+  $('#inpT').textContent = title; $('#inp').value = val || '';
+  $('#inpF').onsubmit = e => { e.preventDefault(); const v = $('#inp').value.trim(); if (v) cb(v); };
+  open('#sInp'); setTimeout(() => { $('#inp').focus(); $('#inp').select(); }, 60);
+}
 function drawMaps() {
-  const ms = Object.values(store.maps).sort((a, b) => b.updated - a.updated);
-  $('#mlist').innerHTML = ms.map(m => `<div class="mrow${m.id === map.id ? ' on' : ''}">
-    <button class="row" data-open="${m.id}"><span class="t"><b>${esc(m.root.text.split('\n')[0])}</b>${m.sample ? '<span class="tag">mẫu</span>' : ''}<small>${count(m.root)} ý · ${fmtT(m.updated)}</small></span></button>
-    <button class="ib" data-del="${m.id}" aria-label="Xóa sơ đồ"><svg class="i" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/></svg></button></div>`).join('');
-  $('#sync').textContent = syncLabel(true);
+  if (fsel !== 'all' && fsel !== 'none' && !fname(fsel)) fsel = 'all';
+  const all = Object.values(store.maps);
+  const cnt = f => all.filter(m => f === 'none' ? !fname(m.folder) : m.folder === f).length;
+  $('#chips').innerHTML = [`<button data-f="all" class="${fsel === 'all' ? 'on' : ''}">Tất cả · ${all.length}</button>`,
+    ...store.folders.map(f => `<button data-f="${f.id}" class="${fsel === f.id ? 'on' : ''}">${esc(f.name)} · ${cnt(f.id)}</button>`),
+    store.folders.length ? `<button data-f="none" class="${fsel === 'none' ? 'on' : ''}">Chưa phân loại · ${cnt('none')}</button>` : '',
+    `<button data-f="add" class="add">+ Thư mục</button>`].join('');
+  $('#fbar').hidden = !fname(fsel);
+  if (fname(fsel)) $('#fname').textContent = 'Thư mục: ' + fname(fsel);
+  const q = plain($('#q').value.trim());
+  let ms = all.filter(m => fsel === 'all' || (fsel === 'none' ? !fname(m.folder) : m.folder === fsel));
+  const hits = {};
+  if (q) ms = ms.filter(m => {
+    if (plain(mTitle(m)).includes(q)) return true;
+    let h = null; walk(m.root, n => { if (!h && (plain(n.text).includes(q) || (n.note && plain(n.note).includes(q)))) h = n.text; });
+    if (h) hits[m.id] = h; return !!h;
+  });
+  ms.sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.updated - a.updated);
+  $('#mlist').innerHTML = ms.length ? ms.map(m => `<div class="mrow${m.id === map.id ? ' on' : ''}">
+    <button class="row" data-open="${m.id}"><span class="t"><b>${m.pin ? '<span class="pin">Ghim</span>' : ''}${esc(mTitle(m))}</b>${m.sample ? '<span class="tag">mẫu</span>' : ''}<small>${hits[m.id] ? '<span class="hit">Có ý: ' + esc(hits[m.id].slice(0, 40)) + '</span>' : count(m.root) + ' ý · ' + fmtT(m.updated) + (fsel === 'all' && fname(m.folder) ? ' · ' + esc(fname(m.folder)) : '')}</small></span></button>
+    <button class="ib" data-act="${m.id}" aria-label="Thao tác với sơ đồ"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button></div>`).join('')
+    : `<p class="empty">${q ? 'Không tìm thấy sơ đồ nào' : 'Thư mục này chưa có sơ đồ'}</p>`;
 }
 function openMap(id) {
   if (ed) endEdit();
   map = store.maps[id]; store.cur = id; saveLocal();
   sel = map.root.id; hist = []; fut = []; render(); fit();
 }
+const backToList = () => { saveLocal(); drawMaps(); open('#sMaps'); };
+$('#q').addEventListener('input', drawMaps);
+$('#chips').addEventListener('click', e => {
+  const f = e.target.closest('[data-f]')?.dataset.f; if (!f) return;
+  if (f === 'add') return ask('Thư mục mới', '', v => { const n = {id: rid(), name: v.slice(0, 60)}; store.folders.push(n); fsel = n.id; backToList(); });
+  fsel = f; drawMaps();
+});
+$('#fRen').addEventListener('click', () => { const f = store.folders.find(x => x.id === fsel); ask('Đổi tên thư mục', f.name, v => { f.name = v.slice(0, 60); backToList(); }); });
+$('#fDel').addEventListener('click', () => {
+  const f = store.folders.find(x => x.id === fsel), n = Object.values(store.maps).filter(m => m.folder === f.id).length;
+  $('#askT').textContent = 'Xóa thư mục “' + f.name + '”?';
+  $('#askP').textContent = n ? n + ' sơ đồ bên trong vẫn được giữ, chuyển sang Chưa phân loại.' : 'Thư mục đang trống.';
+  $('#askOk').textContent = 'Xóa thư mục'; $('#askOk').className = 'b dng';
+  $('#askOk').onclick = () => { store.folders = store.folders.filter(x => x.id !== f.id); Object.values(store.maps).forEach(m => { if (m.folder === f.id) delete m.folder; }); fsel = 'all'; backToList(); };
+  open('#sAsk');
+});
 $('#mlist').addEventListener('click', e => {
-  const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');
+  const o = e.target.closest('[data-open]'), a = e.target.closest('[data-act]');
   if (o) { closeAll(); openMap(o.dataset.open); }
-  if (d) {
-    const m = store.maps[d.dataset.del];
+  if (a) {
+    actId = a.dataset.act; const m = store.maps[actId];
+    $('#actT').textContent = mTitle(m);
+    $('#actPin').textContent = m.pin ? 'Bỏ ghim' : 'Ghim lên đầu';
+    $('#actF').textContent = fname(m.folder) || 'Chưa phân loại';
+    open('#sAct');
+  }
+});
+$('#sAct').addEventListener('click', e => {
+  const x = e.target.closest('[data-x]')?.dataset.x, m = store.maps[actId]; if (!x || !m) return;
+  if (x === 'open') { closeAll(); openMap(m.id); }
+  if (x === 'ren') ask('Đổi tên sơ đồ', mTitle(m), v => { m.root.text = v; m.updated = Date.now(); delete m.sample; if (m === map) render(); backToList(); });
+  if (x === 'pin') { if (m.pin) delete m.pin; else m.pin = true; backToList(); }
+  if (x === 'dup') {
+    const c = JSON.parse(JSON.stringify(m)); c.id = rid(); delete c.pin; delete c.sample; walk(c.root, n => { n.id = rid(); });
+    c.root.text = mTitle(m) + ' (bản sao)'; c.updated = Date.now(); store.maps[c.id] = c; backToList(); toast('Đã nhân bản');
+  }
+  if (x === 'move') {
+    $('#pick').innerHTML = [...store.folders.map(f => `<button class="row${m.folder === f.id ? ' on' : ''}" data-to="${f.id}"><span class="t">${esc(f.name)}</span></button>`),
+      `<button class="row${!fname(m.folder) ? ' on' : ''}" data-to=""><span class="t">Chưa phân loại</span></button>`,
+      `<button class="row" data-to="new"><span class="t"><b>+ Thư mục mới</b></span></button>`].join('');
+    open('#sPick');
+  }
+  if (x === 'del') {
     $('#askT').textContent = 'Xóa sơ đồ này?';
-    $('#askP').textContent = '“' + m.root.text.split('\n')[0] + '” và ' + count(m.root) + ' ý bên trong sẽ bị xóa hẳn.';
+    $('#askP').textContent = '“' + mTitle(m) + '” và ' + count(m.root) + ' ý bên trong sẽ bị xóa hẳn.';
     $('#askOk').textContent = 'Xóa'; $('#askOk').className = 'b dng';
     $('#askOk').onclick = () => {
-      delete store.maps[m.id]; store.del.push(m.id); queue(m.id);
+      delete store.maps[m.id];
       if (!Object.keys(store.maps).length) { const b = blankMap(); store.maps[b.id] = b; }
-      if (m.id === map.id) openMap(newest()); else saveLocal();
-      drawMaps(); open('#sMaps');
+      if (m.id === map.id) openMap(newest());
+      backToList();
     };
     open('#sAsk');
   }
 });
+$('#pick').addEventListener('click', e => {
+  const b = e.target.closest('[data-to]'); if (!b) return; const m = store.maps[actId], to = b.dataset.to;
+  const put = id => { if (id) m.folder = id; else delete m.folder; backToList(); toast(id ? 'Đã chuyển vào ' + fname(id) : 'Đã chuyển ra Chưa phân loại'); };
+  if (to === 'new') ask('Thư mục mới', '', v => { const n = {id: rid(), name: v.slice(0, 60)}; store.folders.push(n); put(n.id); });
+  else put(to);
+});
 function blankMap(text = 'Chủ đề chính') { return {id: rid(), root: N(text), updated: Date.now()}; }
 function addMap(m) { store.maps[m.id] = m; map = m; save(); openMap(m.id); }
-$('#bNew').addEventListener('click', () => { closeAll(); const m = blankMap(); addMap(m); edit(m.root.id, true); });
+const inFolder = m => { if (fname(fsel)) m.folder = fsel; return m; };
+$('#bNew').addEventListener('click', () => { closeAll(); const m = inFolder(blankMap()); addMap(m); edit(m.root.id, true); });
 $('#bImp').addEventListener('click', () => { $('#impTa').value = ''; open('#sImp'); setTimeout(() => $('#impTa').focus(), 50); });
 $('#impOk').addEventListener('click', () => {
   const r = parseOutline($('#impTa').value); if (!r) return toast('Chưa có nội dung để tạo sơ đồ');
-  closeAll(); addMap({id: rid(), root: r, updated: Date.now()}); toast('Đã tạo sơ đồ ' + (count(r) + 1) + ' ý');
+  closeAll(); addMap(inFolder({id: rid(), root: r, updated: Date.now()})); toast('Đã tạo sơ đồ ' + (count(r) + 1) + ' ý');
 });
 function parseOutline(txt) {
   const top = N(''), st = [{i: -1e9, n: top}];
@@ -694,7 +821,7 @@ $('#sMenu').addEventListener('click', async e => {
   let file;
   if (a === 'png') file = {filename: name + '.png', data: await pngBlob()};
   if (a === 'md') file = {filename: name + '.md', data: new Blob([outline(map.root)], {type: 'text/markdown'})};
-  if (a === 'json') file = {filename: 'so-do-tu-duy-sao-luu.json', data: new Blob([JSON.stringify({app: 'mindmap', v: 1, maps: Object.values(store.maps).filter(m => !m.sample)}, null, 1)], {type: 'application/json'})};
+  if (a === 'json') file = {filename: 'so-do-tu-duy-sao-luu.json', data: new Blob([JSON.stringify({app: 'mindmap', v: 2, folders: store.folders, maps: Object.values(store.maps).filter(m => !m.sample)}, null, 1)], {type: 'application/json'})};
   saveFile(file);
 });
 $('#file').addEventListener('change', async e => {
@@ -703,7 +830,16 @@ $('#file').addEventListener('change', async e => {
   try {
     const j = JSON.parse(t), list = Array.isArray(j) ? j : j.maps || (j.root ? [j] : []);
     let n = 0, last = null;
-    for (const m of list) if (m && m.root && m.root.text != null) { const id = store.maps[m.id] ? rid() : (m.id || rid()); store.maps[id] = {id, root: m.root, updated: m.updated || Date.now()}; queue(id); n++; last = id; }
+    if (Array.isArray(j.folders)) for (const f of j.folders) if (f && f.id && f.name && !fname(f.id)) store.folders.push({id: String(f.id), name: String(f.name).slice(0, 60)});
+    let same = 0;
+    for (const m of list) if (m && m.root && m.root.text != null) {
+      const old = m.id && store.maps[m.id];
+      if (old && old.updated >= (m.updated || 0)) { same++; continue; }
+      const id = m.id || rid(), nm = {id, root: m.root, updated: m.updated || Date.now()};
+      if (m.folder) nm.folder = String(m.folder); if (m.pin) nm.pin = true;
+      store.maps[id] = nm; n++; last = id;
+    }
+    if (!n && same) { saveLocal(); return toast('Các sơ đồ trong file đều đã có sẵn'); }
     if (!n) throw 0;
     saveLocal(); openMap(last); toast('Đã mở ' + n + ' sơ đồ');
   } catch (x) {
