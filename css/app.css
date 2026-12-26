@@ -291,9 +291,4 @@ nav.bar .cnt.mute{color:var(--mute);font-weight:500;font-size:12px;white-space:n
 #ur button:active:not(:disabled){background:var(--chip)}
 #list{padding-top:66px}
 @media(min-width:1000px){#list{padding-top:18px}}
-/* Nút cài lên màn hình chính */
-.htop{flex-wrap:wrap}
-.htop .inst{margin-left:auto;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;font-size:14px;background:var(--ink);color:var(--paper)}
-@media(max-width:520px){.htop .inst{margin-left:0;width:100%;justify-content:center;margin-top:8px}}
-.steps{margin:0 0 6px;padding-left:22px;line-height:1.55;font-size:15.5px}.steps li{margin:4px 0}
 .linkbox{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-height:none;word-break:normal}

@@ -27,8 +27,8 @@ App vẽ sơ đồ tư duy gọn nhẹ, chạy trên iPhone, Android và máy t�
 - **Vẽ**: chữ nhật, hình tròn, mũi tên, ghi chú có đuôi: chạm điểm đầu rồi chạm điểm cuối, hoặc giữ và kéo. Đa giác: chạm từng đỉnh. Chữ: chạm một lần. Chạm vào hình để chọn, kéo để di chuyển. Chạm vào ý thì tự về chế độ sơ đồ.
 - Xóa: nút Xóa, menu chuột phải, hoặc phím Delete trên máy tính (phím xóa lùi không xóa ô, để gõ tiếng Việt không bị mất ô).
 - **Danh sách**: dạng cây có nét nối, sửa ở đây thì sơ đồ đổi theo.
-- **Checklist**, **Chép link** (link chỉ xem), **Xuất PDF, PNG** (PDF vector, phông tiếng Việt).
+- **Checklist**, **Chép link** (link chỉ xem, mặc định rút gọn qua is.gd, dự phòng v.gd; mất mạng hoặc lỗi thì dùng link đầy đủ chứa cả sơ đồ), **Xuất PDF, PNG** (PDF vector, phông tiếng Việt).
 
 ## Cập nhật app
 
-Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v11`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.
+Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v12`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.

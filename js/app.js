@@ -2209,13 +2209,46 @@ async function unpack(s) {
   if (Array.isArray(j.r)) j.r = unNode(j.r);
   return migrate({id: 'shared', root: j.r, layout: j.l || 'balanced', shapes: j.s || [], check: !!j.c, updated: 0});
 }
+// Link ngắn: gửi link đầy đủ cho dịch vụ rút gọn is.gd (dự phòng v.gd). Lỗi hoặc mất mạng thì dùng link đầy đủ
+function jsonp(url, ms = 7000) {
+  return new Promise((res, rej) => {
+    const cb = 'mmcb' + rid(), sc = document.createElement('script');
+    const fin = () => { clearTimeout(t); delete window[cb]; sc.remove(); };
+    const t = setTimeout(() => { fin(); rej(new Error('timeout')); }, ms);
+    window[cb] = d => { fin(); res(d); }; sc.onerror = () => { fin(); rej(new Error('net')); };
+    sc.src = url + '&callback=' + cb; document.head.appendChild(sc);
+  });
+}
+const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + s.length.toString(36); };
+async function shorten(link) {
+  const key = hashStr(link), c = store.short || {};
+  if (c[key]) return c[key];
+  if (navigator.onLine === false) return null;
+  let u = null;
+  const q = encodeURIComponent(link);
+  if (link.length < 4900) for (const h of ['is.gd', 'v.gd']) {
+    try { const d = await jsonp(`https://${h}/create.php?format=json&logstats=0&url=${q}`); if (d && d.shorturl) { u = d.shorturl; break; } } catch (x) {}
+  }
+  if (u) {
+    const ks = Object.keys(c); if (ks.length > 40) delete c[ks[0]];
+    c[key] = u; store.short = c; saveLocal();
+  }
+  return u;
+}
 $('#bShare').addEventListener('click', async () => {
-  const link = location.origin + location.pathname + '#v=' + await packMap(map);
+  const full = location.origin + location.pathname + '#v=' + await packMap(map);
+  let link = full;
   const hasImg = (() => { let x = false; walk(map.root, n => { if (n.img || (n.files && n.files.length)) x = true; }); return x; })();
-  sheet('Link chỉ xem', `<p class="hint" style="margin-top:0">Ai có link này đều mở xem được sơ đồ, không sửa được. Sơ đồ được nén ngay trong link nên không cần tài khoản.${hasImg ? ' Ảnh và tệp đính kèm không đi kèm link.' : ''}</p><div class="linkbox" title="${esc(link)}">${esc(link.replace(/^https?:\/\//, '').slice(0, 70))}…</div><div class="btns"><button class="b pri" data-a="copy">Sao chép link</button>${navigator.share ? '<button class="b" data-a="share">Chia sẻ…</button>' : ''}<button class="b" data-close>Đóng</button></div>`, async a => {
+  const box = sheet('Link chỉ xem', `<p class="hint" style="margin-top:0">Ai có link này đều mở xem được sơ đồ, không sửa được.${hasImg ? ' Ảnh và tệp đính kèm không đi kèm link.' : ''}</p><div class="linkbox" id="lnk">Đang tạo link ngắn…</div><div class="btns"><button class="b pri" data-a="copy" disabled>Sao chép link</button>${navigator.share ? '<button class="b" data-a="share" disabled>Chia sẻ…</button>' : ''}<button class="b" data-close>Đóng</button></div><p class="hint" id="lnkH"></p>`, async a => {
     if (a === 'copy') { try { await navigator.clipboard.writeText(link); toast('Đã sao chép link'); closeSheet(); } catch (x) { toast('Trình duyệt chặn sao chép, hãy dùng Chia sẻ'); } }
     if (a === 'share') { try { await navigator.share({title: mTitle(map), url: link}); closeSheet(); } catch (x) {} }
   });
+  const u = await shorten(full);
+  if (!box.querySelector('#lnk')) return;   // đã đóng
+  if (u) link = u;
+  const lb = box.querySelector('#lnk'); lb.title = link; lb.textContent = u ? u.replace(/^https?:\/\//, '') : full.replace(/^https?:\/\//, '').slice(0, 70) + '…';
+  if (!u) box.querySelector('#lnkH').textContent = navigator.onLine === false ? 'Đang mất mạng nên dùng link đầy đủ. Link này vẫn mở xem được bình thường.' : 'Chưa tạo được link ngắn nên dùng link đầy đủ. Link này vẫn mở xem được bình thường.';
+  box.querySelectorAll('[data-a]').forEach(b => b.disabled = false);
 });
 let homeMap = null;
 async function openShared() {
@@ -2250,27 +2283,9 @@ async function gcAssets() {
 /* ================= Khởi động ================= */
 window.MM = {get map() { return map; }, get L() { return L; }, get sel() { return sel; }, get ro() { return ro; }, store, build, scene, shapeBoxes, imgs, find, deep, walk, count, sheet, closeSheet, toast, saveFile, opt, esc, fileName, mTitle, loadImgs, FF, compactMap, packMap, unpack};
 try { navigator.storage?.persist?.(); } catch (x) {}
-/* Nút "Cài lên màn hình chính": chỉ ở màn hình đầu, ẩn khi app đã mở từ biểu tượng */
-let instEv = null;
-const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const UA = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1), isAndroid = /Android/.test(UA);
-const inApp = /Zalo|FBAN|FBAV|Instagram|Line\//i.test(UA);
-function instShow() { $('#hInst').hidden = standalone() || !(instEv || isIOS || isAndroid); }
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; instShow(); });
-addEventListener('appinstalled', () => { instEv = null; $('#hInst').hidden = true; toast('Đã cài app lên màn hình chính'); });
-instShow();
-$('#hInst').addEventListener('click', async () => {
-  if (instEv) { instEv.prompt(); const r = await instEv.userChoice.catch(() => null); instEv = null; if (r && r.outcome === 'accepted') $('#hInst').hidden = true; else instShow(); return; }
-  const step = a => '<ol class="steps">' + a.map(x => `<li>${x}</li>`).join('') + '</ol>';
-  let h;
-  if (inApp) h = '<p class="hint" style="margin-top:0">Anh đang mở trong Zalo. Cần mở bằng trình duyệt trước:</p>' + step(['Bấm nút <b>⋯</b> ở góc trên', 'Chọn <b>Mở bằng trình duyệt</b>', 'Ở trình duyệt, bấm lại nút <b>Cài lên màn hình chính</b>']);
-  else if (isIOS) h = step(['Bấm nút <b>Chia sẻ</b> (hình vuông có mũi tên đi lên) ở thanh dưới hoặc trên của Safari', 'Kéo xuống, chọn <b>Thêm vào MH chính</b>', 'Bấm <b>Thêm</b>']) + '<p class="hint">Nếu không thấy mục này, hãy mở link bằng Safari.</p>';
-  else h = step(['Bấm nút menu của trình duyệt: <b>⋮</b> trên Chrome, hoặc <b>≡</b> ở dưới trên trình duyệt Samsung', 'Chọn <b>Thêm vào màn hình chính</b> (hoặc <b>Cài đặt ứng dụng</b>, trên Samsung là <b>Thêm trang vào → Màn hình chờ</b>)', 'Bấm <b>Thêm</b> hoặc <b>Cài đặt</b>']);
-  sheet('Cài lên màn hình chính', h + '<p class="hint">Sau khi cài, mở app từ biểu tượng trên màn hình chính. App chạy toàn màn hình và dùng được khi mất mạng.</p><div class="btns"><button class="b pri" data-close>Đã hiểu</button></div>', () => {});
-});
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 10;
+const APPV = 11;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();
