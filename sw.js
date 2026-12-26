@@ -1,13 +1,18 @@
 // Lưu sẵn mọi tệp để app chạy cả khi không có mạng.
 // Khi sửa app, tăng số phiên bản để iPhone tải bản mới.
-const V = 'sodo-v4';
+const V = 'sodo-v5';
 const F = ['latin', 'vietnamese'].flatMap(s => ['400-normal', '500-normal', '600-normal', '700-normal', '400-italic', '700-italic'].map(w => `fonts/be-vietnam-pro-${s}-${w}.woff2`));
 const FILES = ['./', 'index.html', 'css/fonts.css', 'css/app.css', 'js/icons.js', 'js/app.js', 'js/export.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', ...F];
 // Thư viện PDF và phông chữ cho PDF: tải ngầm, không bắt buộc
 const LATER = ['vendor/jspdf.umd.min.js', ...['Regular', 'Medium', 'SemiBold', 'Bold', 'Italic', 'BoldItalic'].map(w => `pdf-fonts/BeVietnamPro-${w}.ttf`)];
+// Tải bản mới: luôn lấy thẳng từ máy chủ (không dùng bản lưu tạm cũ). Tải đủ hết mới thay bản cũ;
+// rớt mạng giữa chừng thì bản cũ vẫn giữ nguyên và chạy bình thường.
+const fresh = f => fetch(f + (f.includes('?') ? '&' : '?') + 'v=' + V, {cache: 'no-store'}).then(r => { if (!r.ok) throw new Error(f); return r; });
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(V).then(c => c.addAll(FILES).then(() => { c.addAll(LATER).catch(() => {}); })).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(V).then(c => Promise.all(FILES.map(f => fresh(f).then(r => c.put(f, r))))
+    .then(() => { Promise.all(LATER.map(f => caches.match(f).then(hit => hit ? c.put(f, hit) : fresh(f).then(r => c.put(f, r))).catch(() => {}))); }))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim()));

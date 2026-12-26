@@ -1890,7 +1890,7 @@ function drawDrawer() {
   $('#mlist').innerHTML = ms.length ? ms.map(m => mapRow(m, hits[m.id], fsel === 'all')).join('') : `<p class="empty">${q ? 'Không tìm thấy sơ đồ nào' : 'Thư mục này chưa có sơ đồ'}</p>`;
 }
 const redraw = () => { if (!$('#home').hidden) drawHome(); if (!$('#drawer').hidden) drawDrawer(); };
-function showHome() { if (ed) endEdit(); closeSheet(); closeDrawer(); drawHome(); $('#home').hidden = false; $('#home').scrollTop = 0; }
+function showHome() { if (window.MMUP && MMUP.waiting) return location.reload(); if (ed) endEdit(); closeSheet(); closeDrawer(); drawHome(); $('#home').hidden = false; $('#home').scrollTop = 0; }
 function openDrawer() { if (ed) endEdit(); drawDrawer(); $('#drawer').hidden = false; }
 function closeDrawer() { $('#drawer').hidden = true; }
 function openMap(id) {
@@ -2141,7 +2141,30 @@ async function gcAssets() {
 /* ================= Khởi động ================= */
 window.MM = {get map() { return map; }, get L() { return L; }, get sel() { return sel; }, get ro() { return ro; }, store, build, scene, shapeBoxes, imgs, find, deep, walk, count, sheet, closeSheet, toast, saveFile, opt, esc, fileName, mTitle, loadImgs, FF};
 try { navigator.storage?.persist?.(); } catch (x) {}
-if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+/* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
+   Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
+const APPV = 5;
+$('#ver').textContent = 'Phiên bản ' + APPV;
+if ('serviceWorker' in navigator && isSecureContext) {
+  const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();
+  let reg = null, waitReload = false, reloading = false;
+  const check = () => { if (reg && navigator.onLine) reg.update().catch(() => {}); };
+  const reload = () => { if (reloading) return; reloading = true; try { if (ed) endEdit(); } catch (x) {} location.reload(); };
+  const calm = () => !ed && $('#scrim').hidden && !g;
+  navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => { reg = r; check(); }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadCtl) return;
+    if ((Date.now() - t0 < 20000 || !$('#home').hidden) && calm()) reload(); else waitReload = true;
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (waitReload && calm()) return reload();
+    check();
+  });
+  addEventListener('online', check);
+  setInterval(check, 30 * 60 * 1000);
+  window.MMUP = {check, get waiting() { return waitReload; }};
+}
 new ResizeObserver(() => { if (view === 'map' && L.size) apply(); }).observe(main);
 if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (ed) placeEd(); });
 const boot = async () => {
