@@ -10,7 +10,7 @@ App vẽ sơ đồ tư duy gọn nhẹ, chạy trên iPhone, Android và máy t�
 
 ## Màn hình chính
 
-- Dòng **Thư mục** ở trên: có sẵn **Hongvv**, **Minh Châu**, **Khác**, bấm `+ Thư mục` để thêm. Chạm một thư mục để chọn.
+- Dòng **Thư mục** ở trên: người dùng mới có sẵn **Cá nhân**, **Công việc**, **Khác**, bấm `+ Thư mục` để thêm. Chạm một thư mục để chọn.
 - Dòng "Sơ đồ mới sẽ lưu vào: …" cho biết sơ đồ mới sẽ vào thư mục nào. App nhớ thư mục chọn lần trước.
 - Bên trái là các mẫu: **Trái sang phải**, **Đối xứng**, Phải sang trái, Trên xuống, Tổ chức. Bấm mẫu để tạo sơ đồ mới.
 - Bên phải (trên iPhone thì ở dưới) là các sơ đồ trong thư mục đang chọn. Ô tìm kiếm tìm trong mọi thư mục.
@@ -43,12 +43,13 @@ Sơ đồ chỉ nằm trong trình duyệt của máy. Xóa dữ liệu trình d
 
 ## Cập nhật app
 
-Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v15`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.
+Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v16`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.
 
 ## App tính điện mặt trời
 
 Nằm trong thư mục `tinh-dien/`, mở bằng link GitHub Pages của kho này rồi thêm `tinh-dien/`. Nhập tiền điện hằng tháng, app gợi ý công suất, số tấm pin, tiền tiết kiệm và thời gian hoàn vốn. Có pin lưu trữ, bán điện dư, chia sẻ kết quả bằng link, chạy khi không có mạng.
 
-- **Đổi giá điện, sản lượng, giá lắp**: sửa `tinh-dien/data.js`, rồi tăng số `V` trong `tinh-dien/sw.js`.
+- **Cài đặt** (nút bánh răng): đơn giá, giá điện từng bậc, tấm pin, sản lượng, thuế, giả định. Lưu riêng trên từng máy, đi kèm trong link chia sẻ.
+- **Đổi số mặc định cho mọi người**: sửa `tinh-dien/data.js`, rồi tăng số `V` trong `tinh-dien/sw.js`.
 - **Công thức**: `tinh-dien/calc.js`. Sửa xong chạy `npm test` trong thư mục `tinh-dien`.
 - Kho này công khai: không ghi giá vốn hay thông tin khách vào mã.
