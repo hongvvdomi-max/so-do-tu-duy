@@ -1947,7 +1947,7 @@ const fmtT = t => { if (!t) return 'Mẫu'; const d = new Date(t), n = new Date(
 /* Mỗi sơ đồ luôn nằm trong một thư mục. Lần đầu tạo sẵn 3 thư mục. */
 function initFolders() {
   if (!store.fInit) {
-    for (const nm of ['Hongvv', 'Minh Châu', 'Khác']) if (!store.folders.some(f => norm(f.name) === norm(nm))) store.folders.push({id: rid(), name: nm});
+    for (const nm of ['Cá nhân', 'Công việc', 'Khác']) if (!store.folders.some(f => norm(f.name) === norm(nm))) store.folders.push({id: rid(), name: nm});
     store.fInit = 1;
   }
   if (!store.folders.length) store.folders.push({id: rid(), name: 'Khác'});
@@ -2454,7 +2454,7 @@ window.MM = {get map() { return map; }, get L() { return L; }, get sel() { retur
 try { navigator.storage?.persist?.(); } catch (x) {}
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 13;
+const APPV = 14;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();

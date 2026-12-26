@@ -10,7 +10,7 @@ App vẽ sơ đồ tư duy gọn nhẹ, chạy trên iPhone, Android và máy t�
 
 ## Màn hình chính
 
-- Dòng **Thư mục** ở trên: có sẵn **Hongvv**, **Minh Châu**, **Khác**, bấm `+ Thư mục` để thêm. Chạm một thư mục để chọn.
+- Dòng **Thư mục** ở trên: người dùng mới có sẵn **Cá nhân**, **Công việc**, **Khác**, bấm `+ Thư mục` để thêm. Chạm một thư mục để chọn.
 - Dòng "Sơ đồ mới sẽ lưu vào: …" cho biết sơ đồ mới sẽ vào thư mục nào. App nhớ thư mục chọn lần trước.
 - Bên trái là các mẫu: **Trái sang phải**, **Đối xứng**, Phải sang trái, Trên xuống, Tổ chức. Bấm mẫu để tạo sơ đồ mới.
 - Bên phải (trên iPhone thì ở dưới) là các sơ đồ trong thư mục đang chọn. Ô tìm kiếm tìm trong mọi thư mục.
@@ -43,4 +43,4 @@ Sơ đồ chỉ nằm trong trình duyệt của máy. Xóa dữ liệu trình d
 
 ## Cập nhật app
 
-Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v14`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.
+Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v15`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.
