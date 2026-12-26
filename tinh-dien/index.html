@@ -2,122 +2,14 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tính điện mặt trời</title>
-<meta name="description" content="Nhập tiền điện hằng tháng, xem nên lắp bao nhiêu tấm pin, tiết kiệm bao nhiêu và bao lâu hoàn vốn.">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Tính điện">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1c1e22" media="(prefers-color-scheme: dark)">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="icon" type="image/png" href="icons/icon-192.png">
-<link rel="stylesheet" href="../css/fonts.css">
-<link rel="stylesheet" href="app.css">
+<link rel="canonical" href="https://hongvvdomi-max.github.io/tinh-dien/">
+<script>
+// App đã chuyển sang repo tinh-dien. Giữ phần sau dấu # để link chia sẻ cũ vẫn ra đúng kết quả.
+location.replace('/tinh-dien/' + location.hash);
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=/tinh-dien/"></noscript>
 </head>
-<body>
-<header>
-  <h1>Tính điện mặt trời</h1>
-  <div>
-    <button id="open" class="ic" aria-label="Cài đặt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span>Cài đặt</span></button>
-    <button id="share" class="btn">Chia sẻ</button>
-  </div>
-</header>
-<p id="guest" hidden>Đang xem kết quả được chia sẻ. <button type="button" id="mine" class="link">Tính của tôi</button></p>
-<main>
-  <form id="f" autocomplete="off">
-    <fieldset class="seg">
-      <legend>Bạn dùng điện cho</legend>
-      <label><input type="radio" name="type" value="home"><span>Nhà ở</span></label>
-      <label><input type="radio" name="type" value="biz"><span>Kinh doanh</span></label>
-      <label><input type="radio" name="type" value="prod"><span>Sản xuất</span></label>
-    </fieldset>
-
-    <div class="field">
-      <label for="amount" id="amountL">Tiền điện mỗi tháng, gồm thuế</label>
-      <div class="inp big"><input id="amount" name="amount" inputmode="numeric" data-k="int"><span id="amountU">đồng</span></div>
-      <div class="row"><small id="amountH"></small><button type="button" id="swap" class="link"></button></div>
-    </div>
-
-    <div class="field">
-      <label for="region">Nơi lắp</label>
-      <div class="inp"><select id="region" name="region"></select></div>
-      <small id="regionH"></small>
-    </div>
-
-    <div class="field">
-      <label for="day">Điện dùng từ 6h đến 18h <output id="dayV"></output></label>
-      <input type="range" id="day" name="day" min="10" max="90" step="5">
-      <small id="dayH"></small>
-    </div>
-
-    <div class="two">
-      <div class="field">
-        <label for="roof">Diện tích mái</label>
-        <div class="inp"><input id="roof" name="roof" inputmode="numeric" data-k="int" placeholder="Chưa đo"><span>m²</span></div>
-      </div>
-      <div class="field">
-        <label for="batt">Pin lưu trữ</label>
-        <div class="inp"><input id="batt" name="batt" inputmode="decimal" data-k="dec" placeholder="Không lắp"><span>kWh</span></div>
-      </div>
-    </div>
-  </form>
-
-  <section id="out" aria-live="polite" aria-label="Kết quả">
-    <p id="msg" hidden></p>
-    <div id="res">
-      <div class="hero">
-        <div><span id="heroL"></span><strong id="kwp"></strong></div>
-        <div class="step">
-          <button type="button" id="minus" aria-label="Bớt một tấm">−</button>
-          <b id="panels"></b>
-          <button type="button" id="plus" aria-label="Thêm một tấm">+</button>
-        </div>
-        <button type="button" id="back" class="link" hidden></button>
-      </div>
-      <p id="warn" class="note" hidden></p>
-      <dl class="tiles">
-        <div><dt>Tiết kiệm mỗi tháng</dt><dd id="tSave"></dd></div>
-        <div><dt>Hoàn vốn</dt><dd id="tPay"></dd></div>
-        <div><dt>Vốn lắp đặt</dt><dd id="tCost"></dd></div>
-        <div><dt>Hóa đơn còn lại</dt><dd id="tBill"></dd><dd class="sub" id="tBillS"></dd></div>
-      </dl>
-      <h2>Lời, lỗ cộng dồn trong 20 năm</h2>
-      <div id="chart"></div>
-      <details id="tbl"><summary>Xem bảng từng năm</summary><table><thead><tr><th>Năm</th><th>Lời, lỗ cộng dồn</th></tr></thead><tbody></tbody></table></details>
-      <h2>Chi tiết hệ thống</h2>
-      <dl class="lines" id="lines"></dl>
-    </div>
-    <details class="src">
-      <summary>Số liệu lấy từ đâu</summary>
-      <p id="srcOwn" hidden>Bạn đã sửa một số thông số trong Cài đặt, nên kết quả dùng số của bạn.</p>
-      <ul>
-        <li>Giá điện: Quyết định 2892/QĐ-BCT, áp dụng từ 01/11/2026. Kinh doanh và sản xuất tính theo giá hạ áp.</li>
-        <li>Thuế GTGT: 8% đến hết 31/12/2026, sau đó tính 10%.</li>
-        <li>Sản lượng: hệ số PVout 2026 của EVN ở nơi có ghi EVN. Nơi ghi ước tính cần đối chiếu lại.</li>
-        <li>Giá lắp, giá pin và giá bán điện dư là số tham khảo. Hãy sửa trong Cài đặt theo báo giá thật.</li>
-        <li id="srcA"></li>
-        <li id="srcB"></li>
-      </ul>
-      <p>Kết quả để ước lượng, không thay cho khảo sát và báo giá.</p>
-    </details>
-  </section>
-</main>
-<dialog id="set" aria-labelledby="setT">
-  <form id="g" method="dialog" autocomplete="off">
-    <div class="top"><h2 id="setT">Cài đặt</h2><button class="btn">Xong</button></div>
-    <div class="body">
-      <p class="sub">Lưu trên máy này. Ô bỏ trống sẽ về số ban đầu.</p>
-      <div id="groups"></div>
-      <label class="check"><input type="checkbox" id="sell" data-c="sell"> Có hợp đồng bán điện dư</label>
-      <div id="sellBox"></div>
-      <button type="button" id="reset" class="link">Đưa tất cả về số ban đầu</button>
-    </div>
-  </form>
-</dialog>
-<a id="bar" href="#out"></a>
-<div id="toast" role="status" hidden></div>
-<script type="module" src="app.js"></script>
-</body>
+<body><p>App đã chuyển sang <a href="/tinh-dien/">địa chỉ mới</a>.</p></body>
 </html>

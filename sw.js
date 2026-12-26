@@ -20,7 +20,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
-  // App tính điện nằm trong thư mục con, có tệp sw.js riêng.
+  // Thư mục con tinh-dien chỉ là trang chuyển hướng, để trình duyệt tự tải.
   if (r.url.startsWith(new URL('tinh-dien/', self.registration.scope).href)) return;
   // Trang chính: thử mạng trước để nhận bản mới, mất mạng thì dùng bản đã lưu.
   if (r.mode === 'navigate') {
