@@ -1,6 +1,6 @@
 // Lưu sẵn mọi tệp để app chạy cả khi không có mạng.
 // Khi sửa app, tăng số phiên bản để iPhone tải bản mới.
-const V = 'sodo-v13';
+const V = 'sodo-v14';
 const F = ['latin', 'vietnamese'].flatMap(s => ['400-normal', '500-normal', '600-normal', '700-normal', '400-italic', '700-italic'].map(w => `fonts/be-vietnam-pro-${s}-${w}.woff2`));
 const FILES = ['./', 'index.html', 'css/fonts.css', 'css/app.css', 'js/icons.js', 'js/app.js', 'js/export.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', ...F];
@@ -15,11 +15,13 @@ self.addEventListener('install', e => {
     .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('sodo-') && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
+  // App tính điện nằm trong thư mục con, có tệp sw.js riêng.
+  if (r.url.startsWith(new URL('tinh-dien/', self.registration.scope).href)) return;
   // Trang chính: thử mạng trước để nhận bản mới, mất mạng thì dùng bản đã lưu.
   if (r.mode === 'navigate') {
     e.respondWith(fetch(r).then(res => { const c = res.clone(); caches.open(V).then(x => x.put('./', c)); return res; }).catch(() => caches.match('./')));

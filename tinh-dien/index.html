@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tính điện mặt trời</title>
+<meta name="description" content="Nhập tiền điện hằng tháng, xem nên lắp bao nhiêu tấm pin, tiết kiệm bao nhiêu và bao lâu hoàn vốn.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tính điện">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1e22" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>Tính điện mặt trời</h1>
+  <button id="share" class="btn">Chia sẻ</button>
+</header>
+<main>
+  <form id="f" autocomplete="off">
+    <fieldset class="seg">
+      <legend>Bạn dùng điện cho</legend>
+      <label><input type="radio" name="type" value="home"><span>Nhà ở</span></label>
+      <label><input type="radio" name="type" value="biz"><span>Kinh doanh</span></label>
+      <label><input type="radio" name="type" value="prod"><span>Sản xuất</span></label>
+    </fieldset>
+
+    <div class="field">
+      <label for="amount" id="amountL">Tiền điện mỗi tháng, gồm thuế</label>
+      <div class="inp big"><input id="amount" name="amount" inputmode="numeric" data-k="int"><span id="amountU">đồng</span></div>
+      <div class="row"><small id="amountH"></small><button type="button" id="swap" class="link"></button></div>
+    </div>
+
+    <div class="field">
+      <label for="region">Nơi lắp</label>
+      <div class="inp"><select id="region" name="region"></select></div>
+      <small id="regionH"></small>
+    </div>
+
+    <div class="field">
+      <label for="day">Điện dùng từ 6h đến 18h <output id="dayV"></output></label>
+      <input type="range" id="day" name="day" min="10" max="90" step="5">
+      <small id="dayH"></small>
+    </div>
+
+    <div class="two">
+      <div class="field">
+        <label for="roof">Diện tích mái</label>
+        <div class="inp"><input id="roof" name="roof" inputmode="numeric" data-k="int" placeholder="Chưa đo"><span>m²</span></div>
+      </div>
+      <div class="field">
+        <label for="batt">Pin lưu trữ</label>
+        <div class="inp"><input id="batt" name="batt" inputmode="decimal" data-k="dec" placeholder="Không lắp"><span>kWh</span></div>
+      </div>
+    </div>
+
+    <details>
+      <summary>Đơn giá và giả định</summary>
+      <div class="two">
+        <div class="field"><label for="pricePerKwp">Giá lắp mỗi kWp</label><div class="inp"><input id="pricePerKwp" name="pricePerKwp" inputmode="decimal" data-k="dec"><span>triệu</span></div></div>
+        <div class="field"><label for="battPrice">Giá pin mỗi kWh</label><div class="inp"><input id="battPrice" name="battPrice" inputmode="decimal" data-k="dec"><span>triệu</span></div></div>
+        <div class="field"><label for="panelW">Công suất một tấm</label><div class="inp"><input id="panelW" name="panelW" inputmode="numeric" data-k="int"><span>Wp</span></div></div>
+        <div class="field"><label for="yield">Sản lượng năm</label><div class="inp"><input id="yield" name="yield" inputmode="numeric" data-k="int"><span>kWh/kWp</span></div></div>
+        <div class="field"><label for="vat">Thuế GTGT tiền điện</label><div class="inp"><input id="vat" name="vat" inputmode="decimal" data-k="dec"><span>%</span></div></div>
+        <div class="field"><label for="growth">Giá điện tăng mỗi năm</label><div class="inp"><input id="growth" name="growth" inputmode="decimal" data-k="dec"><span>%</span></div></div>
+      </div>
+      <label class="check"><input type="checkbox" id="sell" name="sell"> Có hợp đồng bán điện dư</label>
+      <div class="field" id="sellBox"><label for="sellPrice">Giá bán điện dư</label><div class="inp"><input id="sellPrice" name="sellPrice" inputmode="numeric" data-k="int"><span>đồng/kWh</span></div></div>
+      <button type="button" id="reset" class="link">Về giá trị ban đầu</button>
+    </details>
+  </form>
+
+  <section id="out" aria-live="polite" aria-label="Kết quả">
+    <p id="msg" hidden></p>
+    <div id="res">
+      <div class="hero">
+        <div><span id="heroL"></span><strong id="kwp"></strong></div>
+        <div class="step">
+          <button type="button" id="minus" aria-label="Bớt một tấm">−</button>
+          <b id="panels"></b>
+          <button type="button" id="plus" aria-label="Thêm một tấm">+</button>
+        </div>
+        <button type="button" id="back" class="link" hidden></button>
+      </div>
+      <p id="warn" class="note" hidden></p>
+      <dl class="tiles">
+        <div><dt>Tiết kiệm mỗi tháng</dt><dd id="tSave"></dd></div>
+        <div><dt>Hoàn vốn</dt><dd id="tPay"></dd></div>
+        <div><dt>Vốn lắp đặt</dt><dd id="tCost"></dd></div>
+        <div><dt>Hóa đơn còn lại</dt><dd id="tBill"></dd><dd class="sub" id="tBillS"></dd></div>
+      </dl>
+      <h2>Lời, lỗ cộng dồn trong 20 năm</h2>
+      <div id="chart"></div>
+      <details id="tbl"><summary>Xem bảng từng năm</summary><table><thead><tr><th>Năm</th><th>Lời, lỗ cộng dồn</th></tr></thead><tbody></tbody></table></details>
+      <h2>Chi tiết hệ thống</h2>
+      <dl class="lines" id="lines"></dl>
+    </div>
+    <details class="src">
+      <summary>Số liệu lấy từ đâu</summary>
+      <ul>
+        <li>Giá điện: Quyết định 2892/QĐ-BCT, áp dụng từ 01/11/2026. Kinh doanh và sản xuất tính theo giá hạ áp.</li>
+        <li>Thuế GTGT: 8% đến hết 31/12/2026, sau đó tính 10%.</li>
+        <li>Sản lượng: hệ số PVout 2026 của EVN ở nơi có ghi EVN. Nơi ghi ước tính cần đối chiếu lại.</li>
+        <li>Giá lắp, giá pin và giá bán điện dư là số tham khảo. Hãy sửa theo báo giá thật.</li>
+        <li>Mỗi năm trừ 1% vốn cho bảo trì, thay thiết bị. Tấm pin giảm sản lượng 0,5% mỗi năm.</li>
+        <li>Gợi ý dừng ở cỡ mà tấm cuối cùng thêm vào vẫn hoàn vốn trong 8 năm.</li>
+      </ul>
+      <p>Kết quả để ước lượng, không thay cho khảo sát và báo giá.</p>
+    </details>
+  </section>
+</main>
+<a id="bar" href="#out"></a>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
