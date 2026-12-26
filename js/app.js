@@ -1011,7 +1011,9 @@ listEl.addEventListener('click', e => {
   if (la) { snap(); walk(map.root, (n, p, d) => { if (la === 'open') delete n.collapsed; else if (d >= 1 && n.children.length) n.collapsed = true; }); commit(); return; }
   const cv = e.target.closest('[data-cv]'); if (cv) { fold(cv.dataset.cv); return; }
   const ck = e.target.closest('[data-ck]'); if (ck && !ro) { toggleDone(ck.dataset.ck); return; }
-  const r = e.target.closest('[data-id]'); if (!r || e.target.closest('[contenteditable]')) return;
+  const r = e.target.closest('[data-id]');
+  if (!r) { if (!e.target.closest('button, a, input, label')) { sel = null; ssel = null; render(); } return; }
+  if (e.target.closest('[contenteditable]')) return;
   const now = performance.now();
   if (lastTap.id === r.dataset.id && now - lastTap.t < 380) { lastTap = {id: null, t: 0}; edit(r.dataset.id); return; }
   lastTap = {id: r.dataset.id, t: now}; sel = r.dataset.id; render();
@@ -1114,7 +1116,15 @@ svg.addEventListener('pointerdown', e => {
   closeCtx();
   if (e.pointerType === 'mouse' && e.button !== 0) return;   // chuột phải, chuột giữa: không kéo
   if (ed && insideEd(e.clientX, e.clientY)) { e.preventDefault(); caretAt(e.clientX, e.clientY); return; }
-  if (ed) { edEl.blur(); endEdit(); }
+  if (ed) {
+    // Đang gõ mà chạm ra ngoài: chốt luôn lúc chạm xuống. Bàn phím ảo đóng làm màn hình dịch,
+    // nên không chờ lúc nhấc tay (có thể bị tính nhầm là kéo hoặc bị hủy)
+    edEl.blur(); endEdit();
+    const G0 = e.target.closest('[data-g]')?.dataset.g || '', k0 = G0.split(':')[0], id0 = G0.split(':').pop();
+    if (['n', 'ic', 'ck', 'bd'].includes(k0) && find(id0)) { sel = id0; ssel = null; }
+    else if (k0 !== 's' && !e.target.closest('[data-h]')) { clearMulti(); multiOn = false; ssel = null; sel = null; closeFP(); }
+    render();
+  }
   try { svg.setPointerCapture(e.pointerId); } catch (x) {}
   if (e.isPrimary && pts.size) { if (g) clearTimeout(g.timer); pts.clear(); g = null; if (drag) { drag = null; dropId = null; } }
   pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
@@ -2252,7 +2262,7 @@ $('#hInst').addEventListener('click', async () => {
 });
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 8;
+const APPV = 9;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();
