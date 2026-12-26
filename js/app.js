@@ -572,7 +572,7 @@ function toSVG(items, op) {
 
 /* ================= Hiển thị ================= */
 function render() {
-  if (!find(sel) && !ro) sel = map.root.id;
+  if (sel && !find(sel) && !ro) sel = map.root.id;
   if (ssel && !map.shapes.find(s => s.id === ssel)) ssel = null;
   for (const id of [...msel.n]) if (!find(id)) msel.n.delete(id);
   for (const id of [...msel.s]) if (!shapeById(id)) msel.s.delete(id);
@@ -740,6 +740,10 @@ function bar() {
     h = ['sel', 'rect', 'poly', 'ell', 'arrow', 'text', 'call'].map(t => btn('t-' + t, t, t === 'sel' ? 'Chọn' : t === 'call' ? 'Ghi chú' : SNAME[t], tool === (t === 'sel' ? 'select' : t) ? 'on' : '')).join('') +
       '<span class="sep"></span>' + (polyDraft ? btn('t-finish', 'finish', 'Khép hình', 'pri', polyDraft.pts.length < 3) : '') + (polyDraft || draft ? btn('t-cancel', 'close', 'Hủy') : '') +
       btn('t-snap', 'snap', snapOn ? 'Bắt điểm: bật' : 'Bắt điểm: tắt', snapOn ? 'pri' : '') + btn('t-off', 'close', 'Tắt vẽ');
+  } else if (!find(sel)) {
+    // Không chọn gì: các lệnh chung cho cả sơ đồ
+    h = btn('g-add', 'child', 'Thêm ý', 'pri') + (view === 'map' ? btn('g-draw', 'rect', 'Vẽ hình') + btn('g-fit', 'fit', 'Vừa màn hình') : '') + btn('g-open', 'unfold', 'Mở hết nhánh') + btn('g-l1', 'fold', 'Thu về cấp 1') + btn('g-exp', 'exp', 'Xuất PDF, PNG') +
+      `<span class="cnt mute">Chạm một ý để sửa · giữ lâu để xem thêm lệnh</span>`;
   } else {
     const f = find(sel), isRoot = f && !f.p, isSum = f && f.s, hasK = f && f.n.children.length;
     h = btn('child', 'child', 'Ý con', 'pri', !f || isSum) + btn('sib', 'sib', 'Cùng cấp', '', !f || isSum) + (view === 'map' ? multiBtn() : '') + btn('edit', 'edit', 'Sửa', '', !f) + btn('fmt', 'fmt', 'Định dạng', '', !f || view !== 'map') + btn('color', 'color', 'Màu', '', !f) +
@@ -1086,16 +1090,18 @@ svg.addEventListener('pointerdown', e => {
   }
   if (drawOn && (tool === 'poly' || tool === 'text')) return;
   const kind = G.split(':')[0], id = G.split(':').pop();
+  // Giữ yên ngón tay rồi nhả: hiện menu lệnh (thay cho chuột phải trên máy cảm ứng)
+  if (!g.mouse && (kind === 's' || !G)) g.timer = setTimeout(() => { if (g && g.t === 'tap') { g.lp = true; vib(); } }, 480);
   if (kind === 's' && !g.shift && !multiOn) g.moveReady = id;
   if (kind === 's' && (g.shift || multiOn) && msel.s.has(id)) g.moveReady = id;
   if (kind === 'n' && id !== map.root.id && !find(id)?.s && !g.shift && !multiOn) {
-    if (!g.mouse) g.timer = setTimeout(() => { if (g && g.t === 'tap') { startDrag(id); vib(); } }, 380);
+    if (!g.mouse) g.timer = setTimeout(() => { if (g && g.t === 'tap') { startDrag(id); g.lpDrag = true; vib(); } }, 380);
   }
 });
 const vib = () => { try { navigator.vibrate?.(12); } catch (x) {} };
 svg.addEventListener('pointermove', e => {
   if (!pts.has(e.pointerId)) {
-    if (e.pointerType !== 'mouse') return;
+    if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
     if (polyDraft) { const w = toW(e.clientX, e.clientY); polyDraft.hover = snapPt(w.x, w.y, false); drawUI(); }
     else if (draft && draft.pend) { const w = toW(e.clientX, e.clientY), p = snapPt(w.x, w.y, draft.t === 'arrow'); draft.x1 = p.x; draft.y1 = p.y; draft.att1 = p.att; drawUI(); }
     return;
@@ -1149,6 +1155,7 @@ function up(e) {
   const ok = e.type === 'pointerup';
   if (gg.t === 'drag') {
     const d = drag; drag = null; const over = dropId; dropId = null;
+    if (gg.lpDrag && ok && Math.hypot(e.clientX - gg.x, e.clientY - gg.y) < 10) { render(); return openCtx(gg.G, e.clientX, e.clientY); }
     if (over && ok) {
       const f = find(d.id), t = find(over);
       if (f && t && !t.s && f.p !== t.n) {
@@ -1174,6 +1181,7 @@ function up(e) {
     snapMark = null; drawUI(); return;
   }
   if (gg.t !== 'tap' || !ok) return;
+  if (gg.lp && !gg.H && !(drawOn && tool !== 'select')) return openCtx(gg.G, e.clientX, e.clientY);
   // chạm
   if (gg.H && !ro) {
     if (gg.H.startsWith('side:') || ['child', 'before', 'after'].includes(gg.H)) return addNode(gg.H);
@@ -1199,10 +1207,8 @@ function up(e) {
     lastTap = {id, t: now}; sel = id; ssel = null; render(); fpSync(); return;
   }
   // chạm ra chỗ trống
-  const had = isMulti() || ssel;
-  clearMulti(); if (ssel) { ssel = null; if (!sel) sel = map.root.id; }
-  closeFP();
-  if (had) render();
+  clearMulti(); multiOn = false; ssel = null; sel = null; snapMark = null;
+  closeFP(); render();
 }
 const bigEnough = d => d && Math.hypot(d.x1 - d.x0, d.y1 - d.y0) * vw.k > 14;
 svg.addEventListener('pointerup', up);
@@ -1714,6 +1720,15 @@ barEl.addEventListener('click', e => {
     render(); return;
   }
   if (a.startsWith('s-')) { shapeAct(a.slice(2)); return; }
+  if (a.startsWith('g-')) {
+    const k = a.slice(2);
+    if (k === 'add') { sel = map.root.id; return addNode('child'); }
+    if (k === 'draw') { drawOn = true; tool = 'select'; render(); return; }
+    if (k === 'fit') return fit();
+    if (k === 'open') { snap(); walk(map.root, n => { delete n.collapsed; }); commit(); return; }
+    if (k === 'l1') { snap(); walk(map.root, (n, p, d) => { if (d >= 1 && n.children.length) n.collapsed = true; }); commit(); if (view === 'map') fit(); return; }
+    if (k === 'exp') return window.MMX && MMX.openExport();
+  }
   if (a === 'fmt') return openFP('node');
   ({child: () => addNode('child'), sib: () => addNode('after'), edit: () => edit(sel), color: openColor, icon: openIcons, note: openNote, link: openLink, img: openImg, file: openFiles, brace: doBrace, fold: () => fold(), del: delNode, more: openMore})[a]?.();
 });
@@ -1741,12 +1756,20 @@ const ctxEl = $('#ctx');
 let ctxAt = null;
 function closeCtx() { if (!ctxEl.hidden) { ctxEl.hidden = true; ctxEl.innerHTML = ''; } }
 const cRow = (a, label, cls = '', dis = false) => `<button data-c="${a}" class="${cls}"${dis ? ' disabled' : ''}>${label}</button>`;
+let lastPT = 'mouse';
+svg.addEventListener('pointerdown', e => { lastPT = e.pointerType; }, true);
 svg.addEventListener('contextmenu', e => {
   e.preventDefault();
+  // Máy Android báo "chuột phải" khi giữ lâu ngón tay: bỏ qua, app tự xử lý việc giữ lâu
+  if (lastPT !== 'mouse') return;
   if (view !== 'map' || ro) return;
   cancelGesture();
+  openCtx(e.target.closest('[data-g]')?.dataset.g || '', e.clientX, e.clientY);
+});
+function openCtx(G, cx, cy) {
+  if (view !== 'map' || ro) return;
   if (ed) { edEl.blur(); endEdit(); }
-  const G = e.target.closest('[data-g]')?.dataset.g || '', kind = G.split(':')[0], id = G.split(':').pop();
+  const kind = G.split(':')[0], id = G.split(':').pop(), e = {clientX: cx, clientY: cy};
   const isN = ['n', 'ic', 'ck', 'bd', 'tg'].includes(kind) && find(id), isS = kind === 's' && shapeById(id);
   let h = '';
   ctxAt = toW(e.clientX, e.clientY);
@@ -1769,7 +1792,7 @@ svg.addEventListener('contextmenu', e => {
   ctxEl.innerHTML = h; ctxEl.hidden = false;
   const W = innerWidth, H = innerHeight, w = ctxEl.offsetWidth, hh = ctxEl.offsetHeight;
   ctxEl.style.left = Math.max(6, Math.min(e.clientX, W - w - 6)) + 'px'; ctxEl.style.top = Math.max(6, Math.min(e.clientY, H - hh - 6)) + 'px';
-});
+}
 ctxEl.addEventListener('contextmenu', e => e.preventDefault());
 ctxEl.addEventListener('click', e => {
   const a = e.target.closest('[data-c]')?.dataset.c; if (!a) return;
@@ -1816,7 +1839,7 @@ addEventListener('keydown', e => {
   if (mod || ro) return;
   // Chỉ phím Delete mới xóa. Bỏ phím xóa lùi vì bộ gõ tiếng Việt tự gửi phím này khi gõ dấu.
   if (e.isComposing || k === 'Process' || e.keyCode === 229) return;
-  if (k === 'Escape') { closeCtx(); if (draft) { draft = null; snapMark = null; } else if (polyDraft) polyDraft = null; else if (isMulti() || multiOn) { clearMulti(); multiOn = false; } else if (fpOn) closeFP(); else if (ssel) ssel = null; else if (drawOn) { drawOn = false; tool = 'select'; } else sel = map.root.id; render(); return; }
+  if (k === 'Escape') { closeCtx(); if (draft) { draft = null; snapMark = null; } else if (polyDraft) polyDraft = null; else if (isMulti() || multiOn) { clearMulti(); multiOn = false; } else if (fpOn) closeFP(); else if (ssel) ssel = null; else if (drawOn) { drawOn = false; tool = 'select'; } else sel = null; render(); return; }
   if (k === 'Delete' && (isMulti() || ssel)) { e.preventDefault(); if (isMulti()) delSelected(); else shapeAct('del'); return; }
   if (k === 'Enter' && polyDraft) { e.preventDefault(); closePoly(); return; }
   if (!sel) return;
@@ -2143,7 +2166,7 @@ window.MM = {get map() { return map; }, get L() { return L; }, get sel() { retur
 try { navigator.storage?.persist?.(); } catch (x) {}
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 6;
+const APPV = 7;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();

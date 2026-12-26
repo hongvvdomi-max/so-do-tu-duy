@@ -22,7 +22,8 @@ App vẽ sơ đồ tư duy gọn nhẹ, chạy trên iPhone, Android và máy t�
 - Chạm một ý để chọn, chạm 2 lần để sửa chữ. Giữ ngón tay rồi kéo thả vào ý khác để đổi nhánh cha.
 - **Định dạng**: bảng sát lề phải, có kiểu mẫu, các thẻ Chữ, Nền, Viền & hình ô. Thay đổi hiện ngay. "Dùng kiểu này cho ý mới" để các ý thêm sau dùng chung kiểu.
 - **Chọn nhiều**: trên máy tính, iPad có bàn phím giữ Shift (hoặc Ctrl, Cmd) rồi bấm. Trên điện thoại bấm nút **Chọn nhiều**, chạm từng ô, xong bấm **Xong**. Chọn nhiều ô rồi bấm **Ngoặc** để ngoặc chung (các ý phải cùng một nhánh cha).
-- **Chuột phải** trên ô, hình hoặc nền trống: hiện menu lệnh của đối tượng đó.
+- **Chuột phải** (máy tính) hoặc **giữ lâu rồi nhả tay** (iPad, điện thoại) trên ô, hình hoặc nền trống: hiện menu lệnh của đối tượng đó. Giữ lâu rồi kéo một ý thì đổi nhánh cha.
+- Chạm ra chỗ trống là bỏ chọn hết. Khi không chọn gì, thanh dưới có các lệnh chung: Thêm ý, Vẽ hình, Vừa màn hình, Mở hết nhánh, Thu về cấp 1, Xuất.
 - **Vẽ**: chữ nhật, hình tròn, mũi tên, ghi chú có đuôi: chạm điểm đầu rồi chạm điểm cuối, hoặc giữ và kéo. Đa giác: chạm từng đỉnh. Chữ: chạm một lần. Chạm vào hình để chọn, kéo để di chuyển. Chạm vào ý thì tự về chế độ sơ đồ.
 - Xóa: nút Xóa, menu chuột phải, hoặc phím Delete trên máy tính (phím xóa lùi không xóa ô, để gõ tiếng Việt không bị mất ô).
 - **Danh sách**: dạng cây có nét nối, sửa ở đây thì sơ đồ đổi theo.
@@ -30,4 +31,4 @@ App vẽ sơ đồ tư duy gọn nhẹ, chạy trên iPhone, Android và máy t�
 
 ## Cập nhật app
 
-Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v7`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.
+Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v8`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.
