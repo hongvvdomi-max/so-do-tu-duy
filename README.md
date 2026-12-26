@@ -31,4 +31,4 @@ App vẽ sơ đồ tư duy gọn nhẹ, chạy trên iPhone, Android và máy t�
 
 ## Cập nhật app
 
-Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v8`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.
+Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v9`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.

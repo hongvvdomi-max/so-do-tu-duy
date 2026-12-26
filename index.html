@@ -21,8 +21,6 @@
 <header>
   <button class="ib" id="bHome" aria-label="Thư mục và sơ đồ"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <button id="ttl" aria-label="Đổi tên sơ đồ"><b id="ttlT">Sơ đồ tư duy</b><small id="ttlS"></small></button>
-  <button class="ib" id="bUndo" aria-label="Hoàn tác" disabled><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
-  <button class="ib" id="bRedo" aria-label="Làm lại" disabled><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
   <button class="ib" id="bMenu" aria-label="Thêm tùy chọn"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
 </header>
 <div id="strip">
@@ -40,6 +38,7 @@
   <svg id="svg" aria-label="Sơ đồ tư duy"><g id="world"></g><g id="ui"></g></svg>
   <div id="list" hidden></div>
   <div id="ed" hidden spellcheck="false" aria-label="Nội dung"></div>
+  <div id="ur"><button id="bUndo" aria-label="Hoàn tác" disabled><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button id="bRedo" aria-label="Làm lại" disabled><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button></div>
   <div id="hint" hidden></div>
   <div id="banner" hidden><span>Bạn đang xem sơ đồ được chia sẻ, chỉ xem.</span><button id="bnSave">Lưu vào sơ đồ của tôi</button><button class="g" id="bnClose">Đóng</button></div>
   <aside id="fp" hidden aria-label="Bảng định dạng"><div id="fpB"></div></aside>
@@ -55,7 +54,7 @@
 
 <section id="home" aria-label="Màn hình chính">
   <div class="wrap">
-    <div class="htop"><button class="ib" id="hMenu" aria-label="Thư mục và sơ đồ"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>Sơ đồ tư duy</h1></div>
+    <div class="htop"><button class="ib" id="hMenu" aria-label="Thư mục và sơ đồ"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>Sơ đồ tư duy</h1><button class="b inst" id="hInst" hidden><svg class="i" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M12 7v7M9 11l3 3 3-3"/></svg>Cài lên màn hình chính</button></div>
     <div class="target"><span>Thư mục</span><div class="chips" id="target"></div></div>
     <div class="hgrid">
       <div class="hl">

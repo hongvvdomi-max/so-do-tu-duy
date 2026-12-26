@@ -1,6 +1,6 @@
 // Lưu sẵn mọi tệp để app chạy cả khi không có mạng.
 // Khi sửa app, tăng số phiên bản để iPhone tải bản mới.
-const V = 'sodo-v7';
+const V = 'sodo-v8';
 const F = ['latin', 'vietnamese'].flatMap(s => ['400-normal', '500-normal', '600-normal', '700-normal', '400-italic', '700-italic'].map(w => `fonts/be-vietnam-pro-${s}-${w}.woff2`));
 const FILES = ['./', 'index.html', 'css/fonts.css', 'css/app.css', 'js/icons.js', 'js/app.js', 'js/export.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', ...F];

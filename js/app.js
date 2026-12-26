@@ -562,16 +562,33 @@ function itemSVG(it) {
   if (it.t === 'i') return it.src ? `<image href="${it.src}" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" preserveAspectRatio="xMidYMid slice"/>` : `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="6" style="fill:var(--chip)"/>`;
   return '';
 }
-function toSVG(items, op) {
-  let out = '', cur = null, buf = '';
-  const close = () => { if (cur === null) return; const id = cur.split(':').pop(); const fade = op.fade && op.fade.has(id); const tr = op.dragT && cur === 'n:' + op.dragT.id ? ` transform="translate(${op.dragT.dx},${op.dragT.dy})"` : ''; out += `<g data-g="${cur}"${fade ? ' class="fade"' : ''}${tr}>${buf}</g>`; buf = ''; };
+function toGroups(items, op) {
+  const out = []; let cur = null, buf = '';
+  const close = () => { if (cur === null) return; const id = cur.split(':').pop(); const fade = op.fade && op.fade.has(id); const tr = op.dragT && cur === 'n:' + op.dragT.id ? ` transform="translate(${op.dragT.dx},${op.dragT.dy})"` : ''; out.push([cur, `<g data-g="${cur}"${fade ? ' class="fade"' : ''}${tr}>${buf}</g>`]); buf = ''; };
   for (const it of items) { if (it.g !== cur) { close(); cur = it.g; } buf += itemSVG(it); }
   close();
   return out;
 }
+const toSVG = (items, op) => toGroups(items, op).map(x => x[1]).join('');
+// Chỉ thay những nhóm hình thật sự đổi, sơ đồ lớn vẫn mượt
+let wPrev = null;
+function patchWorld(gs) {
+  const kids = world.children;
+  if (wPrev && wPrev.length === gs.length && kids.length === gs.length && gs.every((x, i) => x[0] === wPrev[i][0])) {
+    const tmp = document.createElementNS('http://www.w3.org/2000/svg', 'g'), ch = [];
+    for (let i = 0; i < gs.length; i++) if (gs[i][1] !== wPrev[i][1]) ch.push(i);
+    if (ch.length > gs.length / 2) world.innerHTML = gs.map(x => x[1]).join('');
+    else for (const i of ch) { tmp.innerHTML = gs[i][1]; kids[i].replaceWith(tmp.firstChild); }
+  } else world.innerHTML = gs.map(x => x[1]).join('');
+  wPrev = gs;
+}
 
 /* ================= Hiển thị ================= */
+let rafR = 0;
+// Khi kéo, vẽ tối đa một lần mỗi khung hình
+function renderSoon() { if (!rafR) rafR = requestAnimationFrame(() => { rafR = 0; render(); }); }
 function render() {
+  if (rafR) { cancelAnimationFrame(rafR); rafR = 0; }
   if (sel && !find(sel) && !ro) sel = map.root.id;
   if (ssel && !map.shapes.find(s => s.id === ssel)) ssel = null;
   for (const id of [...msel.n]) if (!find(id)) msel.n.delete(id);
@@ -582,10 +599,12 @@ function render() {
     const op = {ui: 1, sel: ssel || isMulti() ? null : sel, sels: isMulti() ? msel.n : null, drop: dropId, edit: ed && ed.kind === 'node' ? ed.id : null, editS: ed && ed.kind === 'shape' ? ed.id : null, edSize: ed && ed.kind === 'shape' ? ed.size : null, check: map.check, ro};
     if (drag) { op.fade = drag.skip; op.dragT = {id: drag.id, dx: drag.dx, dy: drag.dy}; }
     const items = scene(map, L, op);
-    world.innerHTML = toSVG(items, op);
+    patchWorld(toGroups(items, op));
     apply();
   } else renderList();
-  header(); bar(); fpSync();
+  header();
+  const busy = g && (g.t === 'move' || g.t === 'drag' || g.t === 'handle' || g.t === 'pinch');
+  if (!busy) { bar(); fpSync(); }
 }
 function apply() {
   world.setAttribute('transform', `translate(${vw.x},${vw.y}) scale(${vw.k})`);
@@ -620,7 +639,7 @@ function nodeHandles(o) {
   return out;
 }
 function shapeHandles(s) {
-  const sb = shapeBoxes(map, L, {}), b = sb[s.id]; if (!b) return [];
+  const sb = shapeBoxes(map, L, ed && ed.kind === 'shape' ? {editS: ed.id, edSize: ed.size} : {}), b = sb[s.id]; if (!b) return [];
   const out = [];
   if (s.t === 'rect' || s.t === 'ell') [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]].forEach((p, i) => out.push([p[0], p[1], 'hc:' + i]));
   if (s.t === 'call') { out.push([b.x + b.w, b.y + b.h, 'hw'], [b.T.x, b.T.y, 'ht']); }
@@ -673,7 +692,7 @@ function header() {
   $('#bDraw').disabled = view !== 'map' || ro;
   $('#vMap').classList.toggle('on', view === 'map'); $('#vList').classList.toggle('on', view === 'list');
   $('#zoom').hidden = view !== 'map';
-  $('#banner').hidden = !ro;
+  $('#banner').hidden = !ro; $('#ur').hidden = ro;
   const hint = $('#hint');
   let t = '';
   if (view === 'map' && drawOn && tool !== 'select') t = (draft && draft.pend ? HINT2[tool] : HINTS[tool]) + (snapOn ? '' : ' (đang tắt bắt điểm)');
@@ -742,7 +761,7 @@ function bar() {
       btn('t-snap', 'snap', snapOn ? 'Bắt điểm: bật' : 'Bắt điểm: tắt', snapOn ? 'pri' : '') + btn('t-off', 'close', 'Tắt vẽ');
   } else if (!find(sel)) {
     // Không chọn gì: các lệnh chung cho cả sơ đồ
-    h = btn('g-add', 'child', 'Thêm ý', 'pri') + (view === 'map' ? btn('g-draw', 'rect', 'Vẽ hình') + btn('g-fit', 'fit', 'Vừa màn hình') : '') + btn('g-open', 'unfold', 'Mở hết nhánh') + btn('g-l1', 'fold', 'Thu về cấp 1') + btn('g-exp', 'exp', 'Xuất PDF, PNG') +
+    h = btn('g-add', 'child', 'Thêm ý', 'pri') + (view === 'map' ? btn('g-draw', 'rect', 'Vẽ hình') : '') + btn('g-open', 'unfold', 'Mở hết') + btn('g-l1', 'fold', 'Thu cấp 1') +
       `<span class="cnt mute">Chạm một ý để sửa · giữ lâu để xem thêm lệnh</span>`;
   } else {
     const f = find(sel), isRoot = f && !f.p, isSum = f && f.s, hasK = f && f.n.children.length;
@@ -857,8 +876,6 @@ function edit(id, fresh) {
   const o = L.get(id); if (!o) return;
   sel = id; ssel = null; clearMulti(); multiOn = false;
   if (drawOn) { drawOn = false; tool = 'select'; polyDraft = null; draft = null; }
-  const H = main.clientHeight, sy = vw.y + (o.y + o.h / 2) * vw.k;
-  if (coarse && (sy > H * .45 || sy < 40)) vw.y += H * .32 - sy;
   const lk = look(o);
   ed = {kind: 'node', id, fresh, before: snapState(), orig: o.n.text};
   edEl.style.font = fontStr(o.st.w, o.st.s, o.st.it); edEl.style.lineHeight = o.st.lh + 'px';
@@ -866,7 +883,21 @@ function edit(id, fresh) {
   edEl.style.textDecoration = lk.u ? 'underline' : 'none';
   edEl.textContent = o.n.text; plain(edEl); edEl.hidden = false;
   edOv = {id, w: o.tw, h: o.th};
-  render(); edEl.focus(); selectAll(edEl); syncEd();
+  render(); edEl.focus({preventScroll: true}); selectAll(edEl); syncEd(); keepEdVisible();
+}
+// Ô đang gõ bị bàn phím ảo hoặc mép màn hình che thì dịch sơ đồ vừa đủ, không nhảy
+function keepEdVisible() {
+  if (!ed || view !== 'map') return;
+  let b;
+  if (ed.kind === 'node') { const o = L.get(ed.id); if (!o) return; b = {x: o.x, y: o.y, w: o.w, h: o.h}; }
+  else { b = shapeBoxes(map, L, {editS: ed.id, edSize: ed.size})[ed.id]; if (!b) return; }
+  const mr = main.getBoundingClientRect(), vv = window.visualViewport;
+  const bottom = (vv ? Math.min(mr.height, vv.height + vv.offsetTop - mr.top) : mr.height) - 14, right = main.clientWidth - (fpOn ? fpEl.offsetWidth : 0) - 14;
+  const y0 = vw.y + b.y * vw.k, y1 = vw.y + (b.y + b.h) * vw.k, x0 = vw.x + b.x * vw.k, x1 = vw.x + (b.x + b.w) * vw.k;
+  let dx = 0, dy = 0;
+  if (y1 > bottom) dy = bottom - y1; if (y0 + dy < 60) dy = 60 - y0;
+  if (x1 > right) dx = right - x1; if (x0 + dx < 14) dx = 14 - x0;
+  if (dx || dy) { vw.x += dx; vw.y += dy; apply(); }
 }
 function editShape(id, fresh) {
   if (ro) return;
@@ -879,7 +910,7 @@ function editShape(id, fresh) {
   edEl.style.textAlign = st.ta === 'left' ? 'left' : st.ta === 'right' ? 'right' : 'center'; edEl.style.textDecoration = 'none';
   edEl.textContent = s.txt || ''; plain(edEl); edEl.hidden = false;
   ed.size = {w: edEl.offsetWidth, h: edEl.offsetHeight};
-  render(); edEl.focus(); selectAll(edEl); syncEd();
+  render(); edEl.focus({preventScroll: true}); selectAll(edEl); syncEd(); keepEdVisible();
 }
 function syncEd() {
   if (!ed) return;
@@ -900,9 +931,9 @@ function placeEd() {
   }
   edEl.style.transform = `translate(${vw.x + x * vw.k}px,${vw.y + y * vw.k}px) scale(${vw.k})`;
 }
-function endEdit(cancel) {
+function endEdit(cancel, keep) {
   if (!ed) return;
-  const e = ed; ed = null; edOv = null; edEl.hidden = true;
+  const e = ed; ed = null; edOv = null; if (!keep) edEl.hidden = true;
   const v = readText(edEl).trim();
   edEl.textContent = '';
   if (e.kind === 'node') {
@@ -918,12 +949,27 @@ function endEdit(cancel) {
       else if (v !== s.txt) { if (!e.fresh) { hist.push(e.before); fut = []; } s.txt = v || 'Chữ'; save(); }
     }
   }
-  render();
+  if (!keep) render();
 }
-edEl.addEventListener('input', syncEd);
+edEl.addEventListener('input', () => { if (ed) ed.typed = true; syncEd(); });
+// Enter: lưu chữ và sang ngay ô cùng cấp mới (ở ý trung tâm thì sang ô con), giữ nguyên bàn phím
+function enterNext() {
+  const e = ed, f = find(e.id); if (!f) return endEdit();
+  const v = readText(edEl).trim();
+  if (e.fresh && f.p && !f.s && (!v || !e.typed)) {
+    // ô mới chưa gõ gì mà bấm Enter: bỏ ô trống, thoát nhập
+    ed = null; edOv = null; edEl.hidden = true; edEl.textContent = '';
+    const i = f.p.children.indexOf(f.n); f.p.children.splice(i, 1); hist.pop();
+    sel = (f.p.children[i - 1] || f.p.children[i] || f.p).id; save(); render(); return;
+  }
+  if (f.s) return endEdit();
+  endEdit(false, true);
+  addNode(f.p ? 'after' : 'child');
+  if (!ed) { edEl.hidden = true; render(); }
+}
 edEl.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); const k = ed && ed.kind; endEdit(); if (k === 'node' && !coarse) svg.focus?.(); }
-  else if (e.key === 'Escape') { e.preventDefault(); endEdit(true); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); if (ed && ed.kind === 'node') enterNext(); else endEdit(); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endEdit(); }
   else if (e.key === 'Tab' && ed && ed.kind === 'node') { e.preventDefault(); endEdit(); addNode('child'); }
 });
 edEl.addEventListener('paste', e => { e.preventDefault(); const t = (e.clipboardData || window.clipboardData).getData('text/plain'); document.execCommand('insertText', false, t); });
@@ -976,7 +1022,8 @@ function editList(id, fresh) {
   const f = find(id);
   ed = {kind: 'list', id, fresh, before: snapState()};
   plain(r); r.focus(); selectAll(r);
-  r.scrollIntoView({block: 'center', behavior: 'smooth'});
+  r.scrollIntoView({block: 'nearest'});
+  let typed = false; r.oninput = () => { typed = true; };
   const done = cancel => {
     if (!ed || ed.kind !== 'list') return;
     ed = null; r.removeAttribute('contenteditable');
@@ -984,7 +1031,9 @@ function editList(id, fresh) {
     if (!cancel && f && v !== f.n.text) { if (!fresh) { hist.push(snapState()); fut = []; hist[hist.length - 1] = snapState(); } f.n.text = v; save(); }
     render();
   };
-  r.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); done(); } else if (e.key === 'Escape') { e.preventDefault(); done(true); } else if (e.key === 'Tab') { e.preventDefault(); done(); addNode('child'); } };
+  r.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation();
+      if (fresh && f && f.p && !f.s && (!typed || !readText(r).trim())) { ed = null; r.removeAttribute('contenteditable'); const i = f.p.children.indexOf(f.n); f.p.children.splice(i, 1); hist.pop(); sel = (f.p.children[i - 1] || f.p).id; save(); render(); return; }
+      done(); if (f && f.p && !f.s) { sel = id; addNode('after'); } else if (f && !f.p) { sel = id; addNode('child'); } } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } else if (e.key === 'Tab') { e.preventDefault(); done(); addNode('child'); } };
   r.onblur = () => done();
 }
 function toggleDone(id) { const f = find(id); if (!f) return; snap(); f.n.done = !f.n.done; if (!f.n.done) delete f.n.done; commit(); }
@@ -1064,8 +1113,10 @@ const shapeById = id => map.shapes.find(s => s.id === id);
 svg.addEventListener('pointerdown', e => {
   closeCtx();
   if (e.pointerType === 'mouse' && e.button !== 0) return;   // chuột phải, chuột giữa: không kéo
+  if (ed && insideEd(e.clientX, e.clientY)) { e.preventDefault(); caretAt(e.clientX, e.clientY); return; }
   if (ed) { edEl.blur(); endEdit(); }
   try { svg.setPointerCapture(e.pointerId); } catch (x) {}
+  if (e.isPrimary && pts.size) { if (g) clearTimeout(g.timer); pts.clear(); g = null; if (drag) { drag = null; dropId = null; } }
   pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
   if (pts.size === 2) {
     if (g) clearTimeout(g.timer);
@@ -1098,6 +1149,21 @@ svg.addEventListener('pointerdown', e => {
     if (!g.mouse) g.timer = setTimeout(() => { if (g && g.t === 'tap') { startDrag(id); g.lpDrag = true; vib(); } }, 380);
   }
 });
+function insideEd(cx, cy) {
+  if (!ed || view !== 'map') return false;
+  const w = toW(cx, cy); let b;
+  if (ed.kind === 'node') { const o = L.get(ed.id); if (!o) return false; b = {x: o.x, y: o.y, w: o.w, h: o.h}; }
+  else b = shapeBoxes(map, L, {editS: ed.id, edSize: ed.size})[ed.id];
+  return b && w.x >= b.x && w.x <= b.x + b.w && w.y >= b.y && w.y <= b.y + b.h;
+}
+function caretAt(cx, cy) {
+  const r = edEl.getBoundingClientRect(), x = clamp(cx, r.left + 1, r.right - 1), y = clamp(cy, r.top + 2, r.bottom - 2);
+  let rg = null;
+  if (document.caretRangeFromPoint) rg = document.caretRangeFromPoint(x, y);
+  else if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { rg = document.createRange(); rg.setStart(p.offsetNode, p.offset); } }
+  edEl.focus({preventScroll: true});
+  if (rg && edEl.contains(rg.startContainer)) { rg.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(rg); }
+}
 const vib = () => { try { navigator.vibrate?.(12); } catch (x) {} };
 svg.addEventListener('pointermove', e => {
   if (!pts.has(e.pointerId)) {
@@ -1133,9 +1199,9 @@ svg.addEventListener('pointermove', e => {
   else if (g.t === 'drag') {
     drag.dx = dx / vw.k; drag.dy = dy / vw.k;
     let over = null; for (const o of L.values()) if (!drag.skip.has(o.n.id) && !o.isSum && w.x > o.x - 8 && w.x < o.x + o.w + 8 && w.y > o.y - 8 && w.y < o.y + o.h + 8) over = o.n.id;
-    dropId = over; render();
-  } else if (g.t === 'move') { for (const [i, o] of g.orig) moveShape(shapeById(i), o, w.x - g.w0.x, w.y - g.w0.y); render(); }
-  else if (g.t === 'handle') { dragHandle(shapeById(ssel), g.orig, g.H, w); render(); }
+    dropId = over; renderSoon();
+  } else if (g.t === 'move') { for (const [i, o] of g.orig) moveShape(shapeById(i), o, w.x - g.w0.x, w.y - g.w0.y); renderSoon(); }
+  else if (g.t === 'handle') { dragHandle(shapeById(ssel), g.orig, g.H, w); renderSoon(); }
   else if (g.t === 'draw' || g.t === 'draw2') { const p = snapPt(w.x, w.y, tool === 'arrow'); draft.x1 = p.x; draft.y1 = p.y; draft.att1 = p.att; g.moved = true; drawUI(); }
 });
 function startDrag(id) { g.t = 'drag'; clearMulti(); sel = id; ssel = null; const skip = new Set(); walk(find(id).n, n => { skip.add(n.id); }); drag = {id, dx: 0, dy: 0, skip}; render(); }
@@ -1215,6 +1281,7 @@ svg.addEventListener('pointerup', up);
 svg.addEventListener('pointercancel', up);
 svg.addEventListener('lostpointercapture', e => { if (pts.has(e.pointerId) && g && g.t !== 'pinch') up(Object.assign(new Event('pointercancel'), {pointerId: e.pointerId, clientX: g.x, clientY: g.y})); });
 addEventListener('blur', cancelGesture);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { cancelGesture(); if (ed) endEdit(); } });
 svg.addEventListener('wheel', e => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey) {
@@ -1840,6 +1907,7 @@ addEventListener('keydown', e => {
   // Chỉ phím Delete mới xóa. Bỏ phím xóa lùi vì bộ gõ tiếng Việt tự gửi phím này khi gõ dấu.
   if (e.isComposing || k === 'Process' || e.keyCode === 229) return;
   if (k === 'Escape') { closeCtx(); if (draft) { draft = null; snapMark = null; } else if (polyDraft) polyDraft = null; else if (isMulti() || multiOn) { clearMulti(); multiOn = false; } else if (fpOn) closeFP(); else if (ssel) ssel = null; else if (drawOn) { drawOn = false; tool = 'select'; } else sel = null; render(); return; }
+  if (k === 'F2' && ssel) { e.preventDefault(); editShape(ssel); return; }
   if (k === 'Delete' && (isMulti() || ssel)) { e.preventDefault(); if (isMulti()) delSelected(); else shapeAct('del'); return; }
   if (k === 'Enter' && polyDraft) { e.preventDefault(); closePoly(); return; }
   if (!sel) return;
@@ -2164,9 +2232,27 @@ async function gcAssets() {
 /* ================= Khởi động ================= */
 window.MM = {get map() { return map; }, get L() { return L; }, get sel() { return sel; }, get ro() { return ro; }, store, build, scene, shapeBoxes, imgs, find, deep, walk, count, sheet, closeSheet, toast, saveFile, opt, esc, fileName, mTitle, loadImgs, FF};
 try { navigator.storage?.persist?.(); } catch (x) {}
+/* Nút "Cài lên màn hình chính": chỉ ở màn hình đầu, ẩn khi app đã mở từ biểu tượng */
+let instEv = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const UA = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1), isAndroid = /Android/.test(UA);
+const inApp = /Zalo|FBAN|FBAV|Instagram|Line\//i.test(UA);
+function instShow() { $('#hInst').hidden = standalone() || !(instEv || isIOS || isAndroid); }
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; instShow(); });
+addEventListener('appinstalled', () => { instEv = null; $('#hInst').hidden = true; toast('Đã cài app lên màn hình chính'); });
+instShow();
+$('#hInst').addEventListener('click', async () => {
+  if (instEv) { instEv.prompt(); const r = await instEv.userChoice.catch(() => null); instEv = null; if (r && r.outcome === 'accepted') $('#hInst').hidden = true; else instShow(); return; }
+  const step = a => '<ol class="steps">' + a.map(x => `<li>${x}</li>`).join('') + '</ol>';
+  let h;
+  if (inApp) h = '<p class="hint" style="margin-top:0">Anh đang mở trong Zalo. Cần mở bằng trình duyệt trước:</p>' + step(['Bấm nút <b>⋯</b> ở góc trên', 'Chọn <b>Mở bằng trình duyệt</b>', 'Ở trình duyệt, bấm lại nút <b>Cài lên màn hình chính</b>']);
+  else if (isIOS) h = step(['Bấm nút <b>Chia sẻ</b> (hình vuông có mũi tên đi lên) ở thanh dưới hoặc trên của Safari', 'Kéo xuống, chọn <b>Thêm vào MH chính</b>', 'Bấm <b>Thêm</b>']) + '<p class="hint">Nếu không thấy mục này, hãy mở link bằng Safari.</p>';
+  else h = step(['Bấm nút menu của trình duyệt: <b>⋮</b> trên Chrome, hoặc <b>≡</b> ở dưới trên trình duyệt Samsung', 'Chọn <b>Thêm vào màn hình chính</b> (hoặc <b>Cài đặt ứng dụng</b>, trên Samsung là <b>Thêm trang vào → Màn hình chờ</b>)', 'Bấm <b>Thêm</b> hoặc <b>Cài đặt</b>']);
+  sheet('Cài lên màn hình chính', h + '<p class="hint">Sau khi cài, mở app từ biểu tượng trên màn hình chính. App chạy toàn màn hình và dùng được khi mất mạng.</p><div class="btns"><button class="b pri" data-close>Đã hiểu</button></div>', () => {});
+});
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 7;
+const APPV = 8;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();
@@ -2189,7 +2275,7 @@ if ('serviceWorker' in navigator && isSecureContext) {
   window.MMUP = {check, get waiting() { return waitReload; }};
 }
 new ResizeObserver(() => { if (view === 'map' && L.size) apply(); }).observe(main);
-if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (ed) placeEd(); });
+if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (ed) { placeEd(); keepEdVisible(); } });
 const boot = async () => {
   gcAssets();
   await loadImgs(map);
