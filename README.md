@@ -49,7 +49,7 @@ Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v16`
 
 Nằm trong thư mục `tinh-dien/`, mở bằng link GitHub Pages của kho này rồi thêm `tinh-dien/`. Nhập tiền điện hằng tháng, app gợi ý công suất, số tấm pin, tiền tiết kiệm và thời gian hoàn vốn. Có pin lưu trữ, bán điện dư, chia sẻ kết quả bằng link, chạy khi không có mạng.
 
-- **Cài đặt** (nút bánh răng): đơn giá, giá điện từng bậc, tấm pin, sản lượng, thuế, giả định. Lưu riêng trên từng máy, đi kèm trong link chia sẻ.
+- **Cài đặt** (nút ở góc trên): đơn giá, giá điện từng bậc, tấm pin, sản lượng, thuế, giả định. Lưu riêng trên từng máy, đi kèm trong link chia sẻ.
 - **Đổi số mặc định cho mọi người**: sửa `tinh-dien/data.js`, rồi tăng số `V` trong `tinh-dien/sw.js`.
 - **Công thức**: `tinh-dien/calc.js`. Sửa xong chạy `npm test` trong thư mục `tinh-dien`.
 - Kho này công khai: không ghi giá vốn hay thông tin khách vào mã.

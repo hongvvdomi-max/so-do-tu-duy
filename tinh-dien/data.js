@@ -28,6 +28,16 @@ export const DATA = {
     {id: 'mt', name: 'Tây Ninh và miền Tây', y: 1400, evn: false},
   ],
   // Giá lắp đặt là số tham khảo trên thị trường, không phải báo giá.
-  defaults: {pricePerKwp: 10, battPrice: 4, panelW: 600, growth: 0, sellPrice: 845},
+  // Mọi số ở đây sửa được trong phần Cài đặt của app.
+  defaults: {
+    pricePerKwp: 10, battPrice: 4,  // triệu đồng
+    sellPrice: 845,                 // đồng/kWh điện dư
+    panelW: 600,                    // Wp
+    m2: 5,                          // m² mái cho 1 kWp, gồm cả lối đi
+    degrade: 0.5,                   // % sản lượng giảm mỗi năm
+    upkeep: 1,                      // % vốn mỗi năm cho bảo trì, thay thiết bị
+    growth: 0,                      // % giá điện tăng mỗi năm
+    margin: 8,                      // tấm cuối cùng thêm vào phải hoàn vốn trong ngần này năm
+  },
   dayShare: {home: 40, biz: 70, prod: 75},
 };

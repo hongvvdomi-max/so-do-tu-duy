@@ -4,8 +4,8 @@ import {homeBill, kwhFromBill, monthlyBill, plan, recommend, year} from '../calc
 import {DATA} from '../data.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e * Math.max(1, Math.abs(b)), `${a} khác ${b}`);
-const base = {type: 'home', kwh: 600, day: 40, vat: 8, yield: 1426, batt: 0, roof: 0, panelW: 600,
-  pricePerKwp: 10e6, battPrice: 4e6, growth: 0, sell: false, sellPrice: 845};
+const base = {...DATA.defaults, type: 'home', kwh: 600, day: 40, vat: 8, yield: 1426, batt: 0, roof: 0,
+  pricePerKwp: 10e6, battPrice: 4e6, sell: false};
 
 test('hóa đơn 5 bậc, tính tay', () => {
   near(homeBill(100, 0), 190100);
@@ -61,6 +61,23 @@ test('xưởng lớn, mái nhỏ: gợi ý kín mái', () => {
   const o = {...base, type: 'prod', kwh: 1e6, day: 75};
   assert.equal(recommend({...o, roof: 6}), 2);
   assert.equal(recommend({...o, roof: 4000}), 1333);
+});
+
+test('biểu giá tự đặt được dùng ở mọi chỗ', () => {
+  const x2 = {home: {tiers: DATA.tariff.home.tiers.map(([k, p]) => [k, p * 2])}};
+  for (const t of ['biz', 'prod']) x2[t] = Object.fromEntries(Object.entries(DATA.tariff[t]).map(([k, p]) => [k, p * 2]));
+  for (const type of ['home', 'biz', 'prod']) {
+    const a = plan({...base, type}, 5), b = plan({...base, type, tariff: x2}, 5);
+    near(b.saving, a.saving * 2); near(b.bill, a.bill * 2);
+    near(kwhFromBill(type, b.bill, base.day, 8, x2), base.kwh);
+  }
+});
+
+test('m² mỗi kWp, bảo trì, hao mòn, ngưỡng hoàn vốn đều có tác dụng', () => {
+  assert.equal(plan({...base, m2: 7}, 5).area, 21);
+  assert.ok(plan({...base, upkeep: 3}, 5).payback > plan(base, 5).payback);
+  assert.ok(plan({...base, degrade: 2}, 5).flow[20] < plan(base, 5).flow[20]);
+  assert.ok(recommend({...base, margin: 4}) < recommend({...base, margin: 12}));
 });
 
 test('thuế GTGT đổi theo ngày', () => {

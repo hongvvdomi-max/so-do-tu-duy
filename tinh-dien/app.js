@@ -1,7 +1,7 @@
 import {DATA} from './data.js';
-import {plan, kwhFromBill, monthlyBill, M2_PER_KWP} from './calc.js';
+import {plan, kwhFromBill, monthlyBill} from './calc.js';
 
-const $ = s => document.querySelector(s), f = $('#f'), KEY = 'tinhdien';
+const $ = s => document.querySelector(s), f = $('#f'), KEY = 'tinhdien', KEYC = 'tinhdien-caidat';
 const nf = (x, d = 0) => x.toLocaleString('vi-VN', {maximumFractionDigits: d});
 const dong = x => { // 1.234.000 → 1,23 triệu
   const a = Math.abs(x);
@@ -10,29 +10,34 @@ const dong = x => { // 1.234.000 → 1,23 triệu
 const years = p => p === null ? 'Trên 20 năm' : nf(p, 1) + ' năm';
 
 const region = id => DATA.regions.find(r => r.id === id) || DATA.regions[0];
-const initial = () => ({type: 'home', unit: 'vnd', amount: 1500000, region: 'hcm', day: DATA.dayShare.home, roof: 0, batt: 0,
-  yield: region('hcm').y, vat: DATA.vat(new Date()), sell: false, panels: null, ...DATA.defaults});
-let S = initial(), R = null;
+// S: những gì nhập ở màn hình chính. C: những thông số người dùng đã sửa trong Cài đặt.
+const initial = () => ({type: 'home', unit: 'vnd', amount: 1500000, region: 'hcm', day: DATA.dayShare.home, roof: 0, batt: 0, panels: null});
+let S = initial(), C = {}, R = null, guest = false;
 
-// Ô nào người dùng chưa tự sửa thì không lưu, để lần sau vẫn theo số liệu mới của app.
-const AUTO = ['vat', 'yield', 'pricePerKwp', 'battPrice', 'panelW', 'sellPrice', 'growth'];
-const auto = k => k === 'vat' ? DATA.vat(new Date()) : k === 'yield' ? region(S.region).y : DATA.defaults[k];
-const packed = () => Object.fromEntries(Object.entries(S).filter(([k, v]) => v !== null && !(AUTO.includes(k) && v === auto(k))));
+const T = DATA.tariff;
+const AUTO = {...DATA.defaults, sell: 0, ...Object.fromEntries(DATA.regions.map(r => ['y_' + r.id, r.y])),
+  ...Object.fromEntries(T.home.tiers.map(([, p], i) => ['home' + i, p])),
+  ...Object.fromEntries(['biz', 'prod'].flatMap(t => Object.entries(T[t]).map(([k, p]) => [`${t}_${k}`, p])))};
+const auto = k => k === 'vat' ? DATA.vat(new Date()) : AUTO[k];
+const cfg = k => C[k] ?? auto(k);
+const tariff = () => ({home: {tiers: T.home.tiers.map(([to], i) => [to, cfg('home' + i)])},
+  ...Object.fromEntries(['biz', 'prod'].map(t => [t, Object.fromEntries(Object.keys(T[t]).map(k => [k, cfg(`${t}_${k}`)]))]))});
+// Những thông số này bằng 0 là vô nghĩa.
+const positive = k => /^(y_|home|biz_|prod_)/.test(k) || ['pricePerKwp', 'panelW', 'm2', 'margin'].includes(k);
+const valid = (k, v) => (k === 'vat' || Object.hasOwn(AUTO, k)) && Number.isFinite(v) && v >= 0 && !(positive(k) && !v) && !(['vat', 'degrade', 'upkeep', 'growth'].includes(k) && v > 100);
 
-function load(o) {
-  const d = initial();
-  S = {...d};
-  for (const k in d) {
+function load(o, c) {
+  S = initial(); C = {};
+  for (const k in S) {
     if (!(k in o)) continue;
     const v = o[k];
-    if (k === 'type') { if (v in DATA.dayShare) S.type = v; }
+    if (k === 'type') { if (Object.hasOwn(DATA.dayShare, v)) S.type = v; }
     else if (k === 'unit') S.unit = v === 'kwh' ? 'kwh' : 'vnd';
     else if (k === 'region') S.region = region(v).id;
-    else if (k === 'sell') S.sell = v === true || v === 'true';
-    else if (Number.isFinite(+v) && +v >= 0) S[k] = +v;
+    else if (v !== null && Number.isFinite(+v) && +v >= 0) S[k] = +v || (k === 'panels' ? null : 0);
   }
   S.day = Math.min(90, Math.max(10, S.day));
-  if (!('yield' in o)) S.yield = region(S.region).y;
+  for (const k in c) if (valid(k, +c[k]) && +c[k] !== auto(k)) C[k] = +c[k];
 }
 
 const parse = (v, kind) => kind === 'int' ? +v.replace(/\D/g, '') : parseFloat(v.replace(',', '.').replace(/[^\d.]/g, '')) || 0;
@@ -42,29 +47,31 @@ function fill() {
   f.type.value = S.type;
   f.region.value = S.region;
   f.day.value = S.day;
-  f.sell.checked = S.sell;
   for (const e of f.querySelectorAll('[data-k]')) if (e !== document.activeElement) e.value = show(e.name, e.dataset.k);
 }
 
-const kwh = () => S.unit === 'kwh' ? S.amount : kwhFromBill(S.type, S.amount, S.day, S.vat);
+const kwh = () => S.unit === 'kwh' ? S.amount : kwhFromBill(S.type, S.amount, S.day, cfg('vat'), tariff());
+const bill = k => monthlyBill(S.type, k, S.day, cfg('vat'), tariff());
 
 function render() {
-  const k = kwh(), vnd = S.unit === 'vnd', reg = region(S.region);
+  const k = kwh(), vnd = S.unit === 'vnd', reg = region(S.region), y = cfg('y_' + S.region), panelW = cfg('panelW');
   $('#amountL').textContent = vnd ? 'Tiền điện mỗi tháng, gồm thuế' : 'Điện dùng mỗi tháng';
   $('#amountU').textContent = vnd ? 'đồng' : 'kWh';
-  $('#amountH').textContent = !S.amount ? '' : vnd ? `Khoảng ${nf(k)} kWh` : `Khoảng ${dong(monthlyBill(S.type, k, S.day, S.vat))}, gồm thuế`;
+  $('#amountH').textContent = !S.amount ? '' : vnd ? `Khoảng ${nf(k)} kWh` : `Khoảng ${dong(bill(k))}, gồm thuế`;
   $('#swap').textContent = vnd ? 'Nhập theo kWh' : 'Nhập theo tiền';
-  $('#regionH').textContent = S.yield !== reg.y ? `Đang dùng số bạn nhập: ${nf(S.yield)} kWh/kWp mỗi năm`
-    : `${nf(reg.y)} kWh/kWp mỗi năm, ${reg.evn ? 'theo EVN' : 'số ước tính'}`;
+  $('#regionH').textContent = `${nf(y)} kWh/kWp mỗi năm, ${y !== reg.y ? 'số bạn đã sửa' : reg.evn ? 'theo EVN' : 'số ước tính'}`;
   $('#dayV').textContent = S.day + '%';
   $('#day').style.setProperty('--p', (S.day - 10) / 80 * 100 + '%');
   $('#dayH').textContent = S.day < 35 ? 'Cả nhà đi vắng ban ngày, dùng nhiều buổi tối' : S.day < 55 ? 'Ban ngày có người ở nhà' : 'Dùng nhiều ban ngày: máy lạnh, máy móc, cửa hàng';
-  $('#sellBox').hidden = !S.sell;
 
-  const why = !S.amount ? 'Nhập tiền điện mỗi tháng để xem kết quả.' : !S.yield || !S.panelW || !S.pricePerKwp ? 'Giá lắp, công suất tấm và sản lượng phải lớn hơn 0.' : '';
-  R = why ? null : plan({...S, kwh: k, pricePerKwp: S.pricePerKwp * 1e6, battPrice: S.battPrice * 1e6}, S.panels);
+  const why = S.amount ? '' : 'Nhập tiền điện mỗi tháng để xem kết quả.';
+  R = why ? null : plan({...Object.fromEntries(Object.keys(DATA.defaults).map(n => [n, cfg(n)])), ...S, kwh: k, vat: cfg('vat'), yield: y, tariff: tariff(),
+    sell: !!cfg('sell'), pricePerKwp: cfg('pricePerKwp') * 1e6, battPrice: cfg('battPrice') * 1e6}, S.panels);
   if (R && !R.panels) { $('#msg').textContent = 'Với mức dùng điện và đơn giá này, lắp điện mặt trời chưa có lợi.'; R = null; }
   else $('#msg').textContent = why;
+  $('#srcA').textContent = `Mỗi năm trừ ${nf(cfg('upkeep'), 2)}% vốn cho bảo trì, thay thiết bị. Tấm pin giảm sản lượng ${nf(cfg('degrade'), 2)}% mỗi năm.`;
+  $('#srcB').textContent = `Gợi ý dừng ở cỡ mà tấm cuối cùng thêm vào vẫn hoàn vốn trong ${nf(cfg('margin'), 1)} năm.`;
+  $('#srcOwn').hidden = !Object.keys(C).length;
   $('#msg').hidden = !!R;
   $('#res').hidden = !R;
   $('#share').disabled = !R;
@@ -86,11 +93,11 @@ function render() {
   $('#tCost').textContent = dong(R.cost);
   $('#tBill').textContent = dong(R.billAfter);
   $('#tBillS').textContent = 'Hiện nay ' + dong(R.bill);
-  const L = [['Số tấm', `${nf(R.panels)} tấm ${nf(S.panelW)} Wp`], ['Diện tích mái cần', `khoảng ${nf(R.panels * S.panelW / 1000 * M2_PER_KWP)} m²`],
+  const L = [['Số tấm', `${nf(R.panels)} tấm ${nf(panelW)} Wp`], ['Diện tích mái cần', `khoảng ${nf(R.area)} m²`],
     ['Điện làm ra mỗi tháng', nf(R.total / 12) + ' kWh'], ['Tự dùng được', nf(R.used / R.total * 100) + '%']];
   if (S.batt) L.push(['Trong đó qua pin', nf(R.fromBatt / 12) + ' kWh mỗi tháng']);
   L.push(['Điện dư mỗi tháng', nf(R.spare / 12) + ' kWh']);
-  if (S.sell) L.push(['Tiền bán điện dư', dong(R.income / 12) + ' mỗi tháng']);
+  if (cfg('sell')) L.push(['Tiền bán điện dư', dong(R.income / 12) + ' mỗi tháng']);
   $('#lines').replaceChildren(...L.map(([a, b]) => el('div', {}, el('dt', {}, a), el('dd', {}, b))));
   $('#bar').replaceChildren(el('span', {}, nf(R.kwp, 1) + ' kWp'), el('span', {}, 'Hoàn vốn ' + years(R.payback).toLowerCase()));
   chart(R.flow);
@@ -129,7 +136,8 @@ function chart(flow) {
   box.replaceChildren(el('small', {}, 'Đơn vị: ' + unit[1] + ' đồng. Đỏ là chưa hoàn vốn, xanh là đã có lời.'), svg, tip);
 }
 
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(packed())); } catch {} };
+// Đang xem link người khác gửi thì không ghi đè số và cài đặt của mình.
+const save = () => { if (!guest) try { localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem(KEYC, JSON.stringify(C)); } catch {} };
 const update = () => { render(); save(); };
 
 f.addEventListener('submit', e => e.preventDefault());
@@ -137,8 +145,7 @@ f.addEventListener('input', e => {
   const t = e.target, k = t.name;
   if (!k) return;
   if (k === 'type') { S.type = t.value; S.day = DATA.dayShare[S.type]; }
-  else if (k === 'region') { S.region = t.value; S.yield = region(t.value).y; }
-  else if (k === 'sell') S.sell = t.checked;
+  else if (k === 'region') S.region = t.value;
   else if (k === 'day') S.day = +t.value;
   else {
     S[k] = parse(t.value, t.dataset.k);
@@ -151,19 +158,52 @@ f.addEventListener('input', e => {
       t.setSelectionRange(p, p);
     }
   }
-  if (k !== 'sell') S.panels = null;
+  S.panels = null;
   fill(); update();
 });
 f.addEventListener('focusout', () => setTimeout(fill));
 let undo = null; // bấm đổi qua đổi lại thì trả đúng số đã nhập, không lệch do làm tròn
 $('#swap').onclick = () => {
   const k = kwh(), was = S.amount;
-  S.amount = undo && undo.to === was && undo.type === S.type && undo.day === S.day && undo.vat === S.vat ? undo.from : S.unit === 'vnd' ? Math.round(k) : Math.round(monthlyBill(S.type, k, S.day, S.vat) / 1000) * 1000;
-  undo = {from: was, to: S.amount, type: S.type, day: S.day, vat: S.vat};
+  S.amount = undo && undo.to === was && undo.type === S.type && undo.day === S.day && undo.cfg === JSON.stringify(C) ? undo.from : S.unit === 'vnd' ? Math.round(k) : Math.round(bill(k) / 1000) * 1000;
+  undo = {from: was, to: S.amount, type: S.type, day: S.day, cfg: JSON.stringify(C)};
   S.unit = S.unit === 'vnd' ? 'kwh' : 'vnd';
   fill(); update();
 };
-$('#reset').onclick = () => { AUTO.forEach(k => { S[k] = auto(k); }); S.sell = false; S.panels = null; fill(); update(); };
+
+// Cài đặt: [khóa, nhãn, đơn vị]
+const tierName = (i, L = T.home.tiers) => `Bậc ${i + 1}: ${i ? L[i - 1][0] + 1 : 0}` + (L[i][0] === Infinity ? ' kWh trở lên' : `–${L[i][0]} kWh`);
+const tou = t => [['normal', 'Giờ bình thường'], ['peak', 'Giờ cao điểm'], ['low', 'Giờ thấp điểm']].map(([k, n]) => [`${t}_${k}`, n, 'đ/kWh']);
+const groups = () => [
+  ['Đơn giá', [['pricePerKwp', 'Giá lắp mỗi kWp', 'triệu'], ['battPrice', 'Giá pin mỗi kWh', 'triệu']]],
+  ['Tấm pin và mái', [['panelW', 'Công suất một tấm', 'Wp'], ['m2', 'Mái cần cho 1 kWp', 'm²'],
+    ['y_' + S.region, 'Sản lượng ở ' + region(S.region).name, 'kWh/kWp'], ['degrade', 'Giảm sản lượng mỗi năm', '%']]],
+  ['Giá điện nhà ở, chưa thuế', T.home.tiers.map((_, i) => ['home' + i, tierName(i), 'đ/kWh'])],
+  ['Giá điện kinh doanh, chưa thuế', tou('biz')],
+  ['Giá điện sản xuất, chưa thuế', tou('prod')],
+  ['Thuế và giả định', [['vat', 'Thuế GTGT tiền điện', '%'], ['growth', 'Giá điện tăng mỗi năm', '%'], ['upkeep', 'Bảo trì mỗi năm, theo vốn', '%'], ['margin', 'Tấm cuối phải hoàn vốn trong', 'năm']]],
+];
+const field = ([k, name, unit]) => el('div', {class: 'field' + (k in C ? ' own' : '')}, el('label', {for: 'c-' + k}, name),
+  el('div', {class: 'inp'}, el('input', {id: 'c-' + k, 'data-c': k, inputmode: 'decimal', placeholder: nf(auto(k), 2), value: nf(cfg(k), 2)}), el('span', {}, unit)));
+function drawSet() {
+  $('#groups').replaceChildren(...groups().flatMap(([h, L]) => [el('h3', {}, h), el('div', {class: 'two'}, ...L.map(field))]));
+  $('#sell').checked = !!cfg('sell');
+  $('#sellBox').replaceChildren(...(cfg('sell') ? [field(['sellPrice', 'Giá bán điện dư', 'đ/kWh'])] : []));
+}
+// Số dạng 1.901 (dấu chấm hàng nghìn) và 10,5 (dấu phẩy thập phân); 10.5 cũng hiểu là mười phẩy năm.
+const number = v => { v = v.trim(); return !v ? NaN : +(/^\d{1,3}(\.\d{3})+(,\d*)?$/.test(v) ? v.replace(/\./g, '') : v).replace(',', '.'); };
+$('#g').addEventListener('input', e => {
+  const k = e.target.dataset.c, v = k === 'sell' ? +e.target.checked : number(e.target.value);
+  if (valid(k, v) && v !== auto(k)) C[k] = v; else delete C[k];
+  S.panels = null;
+  if (k === 'sell') drawSet(); else e.target.closest('.field').classList.toggle('own', k in C);
+  update();
+});
+$('#g').addEventListener('change', e => { const k = e.target.dataset.c; if (k !== 'sell') e.target.value = nf(cfg(k), 2); });
+$('#open').onclick = () => { drawSet(); $('#set').showModal(); $('#set').scrollTop = 0; };
+$('#set').onclick = e => { if (e.target === $('#set')) $('#set').close(); };
+$('#reset').onclick = () => { C = {}; S.panels = null; drawSet(); update(); };
+$('#mine').onclick = () => { history.replaceState(null, '', location.pathname); start(); };
 $('#minus').onclick = () => { S.panels = Math.max(1, R.panels - 1); update(); };
 $('#plus').onclick = () => { S.panels = R.panels + 1; update(); };
 $('#back').onclick = () => { S.panels = null; update(); $('#plus').focus(); };
@@ -171,7 +211,7 @@ $('#back').onclick = () => { S.panels = null; update(); $('#plus').focus(); };
 let toastT;
 const toast = m => { $('#toast').textContent = m; $('#toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { $('#toast').hidden = true; }, 2500); };
 $('#share').onclick = async () => {
-  const url = location.origin + location.pathname + '#' + new URLSearchParams(packed());
+  const url = location.origin + location.pathname + '#' + new URLSearchParams({...Object.fromEntries(Object.entries(S).filter(([, v]) => v)), ...C});
   const text = `Điện mặt trời ${nf(R.kwp, 1)} kWp (${nf(R.panels)} tấm)\nVốn khoảng ${dong(R.cost)}\nTiết kiệm khoảng ${dong((R.saving + R.income) / 12)} mỗi tháng\nHoàn vốn: ${years(R.payback).toLowerCase()}\nSố ước tính, chưa phải báo giá.`;
   try {
     if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({title: 'Tính điện mặt trời', text, url});
@@ -181,11 +221,12 @@ $('#share').onclick = async () => {
 
 $('#region').append(...DATA.regions.map(r => el('option', {value: r.id}, r.name)));
 function start() {
-  const hash = location.hash.slice(1);
-  let o = {};
-  if (hash.includes('=')) { o = Object.fromEntries(new URLSearchParams(hash)); history.replaceState(null, '', location.pathname); }
-  else try { o = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
-  load(o); fill(); update();
+  const read = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
+  guest = location.hash.includes('=');
+  $('#guest').hidden = !guest;
+  if (guest) { const o = Object.fromEntries(new URLSearchParams(location.hash.slice(1))); load(o, o); }
+  else load(read(KEY), read(KEYC));
+  fill(); update();
 }
 start();
 addEventListener('hashchange', () => { if (location.hash.includes('=')) start(); });
@@ -199,7 +240,7 @@ if ('serviceWorker' in navigator && isSecureContext) {
   // Số đang nhập đã lưu sẵn nên tải lại không mất gì; chờ lúc không gõ.
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!had) return;
-    if (!f.contains(document.activeElement)) location.reload();
+    if (!f.contains(document.activeElement) && !$('#set').open) location.reload();
     else document.addEventListener('visibilitychange', () => location.reload(), {once: true});
   });
 }

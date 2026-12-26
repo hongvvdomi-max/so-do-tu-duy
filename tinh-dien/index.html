@@ -19,8 +19,12 @@
 <body>
 <header>
   <h1>Tính điện mặt trời</h1>
-  <button id="share" class="btn">Chia sẻ</button>
+  <div>
+    <button id="open" class="ic" aria-label="Cài đặt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg><span>Cài đặt</span></button>
+    <button id="share" class="btn">Chia sẻ</button>
+  </div>
 </header>
+<p id="guest" hidden>Đang xem kết quả được chia sẻ. <button type="button" id="mine" class="link">Tính của tôi</button></p>
 <main>
   <form id="f" autocomplete="off">
     <fieldset class="seg">
@@ -58,21 +62,6 @@
         <div class="inp"><input id="batt" name="batt" inputmode="decimal" data-k="dec" placeholder="Không lắp"><span>kWh</span></div>
       </div>
     </div>
-
-    <details>
-      <summary>Đơn giá và giả định</summary>
-      <div class="two">
-        <div class="field"><label for="pricePerKwp">Giá lắp mỗi kWp</label><div class="inp"><input id="pricePerKwp" name="pricePerKwp" inputmode="decimal" data-k="dec"><span>triệu</span></div></div>
-        <div class="field"><label for="battPrice">Giá pin mỗi kWh</label><div class="inp"><input id="battPrice" name="battPrice" inputmode="decimal" data-k="dec"><span>triệu</span></div></div>
-        <div class="field"><label for="panelW">Công suất một tấm</label><div class="inp"><input id="panelW" name="panelW" inputmode="numeric" data-k="int"><span>Wp</span></div></div>
-        <div class="field"><label for="yield">Sản lượng năm</label><div class="inp"><input id="yield" name="yield" inputmode="numeric" data-k="int"><span>kWh/kWp</span></div></div>
-        <div class="field"><label for="vat">Thuế GTGT tiền điện</label><div class="inp"><input id="vat" name="vat" inputmode="decimal" data-k="dec"><span>%</span></div></div>
-        <div class="field"><label for="growth">Giá điện tăng mỗi năm</label><div class="inp"><input id="growth" name="growth" inputmode="decimal" data-k="dec"><span>%</span></div></div>
-      </div>
-      <label class="check"><input type="checkbox" id="sell" name="sell"> Có hợp đồng bán điện dư</label>
-      <div class="field" id="sellBox"><label for="sellPrice">Giá bán điện dư</label><div class="inp"><input id="sellPrice" name="sellPrice" inputmode="numeric" data-k="int"><span>đồng/kWh</span></div></div>
-      <button type="button" id="reset" class="link">Về giá trị ban đầu</button>
-    </details>
   </form>
 
   <section id="out" aria-live="polite" aria-label="Kết quả">
@@ -102,18 +91,31 @@
     </div>
     <details class="src">
       <summary>Số liệu lấy từ đâu</summary>
+      <p id="srcOwn" hidden>Bạn đã sửa một số thông số trong Cài đặt, nên kết quả dùng số của bạn.</p>
       <ul>
         <li>Giá điện: Quyết định 2892/QĐ-BCT, áp dụng từ 01/11/2026. Kinh doanh và sản xuất tính theo giá hạ áp.</li>
         <li>Thuế GTGT: 8% đến hết 31/12/2026, sau đó tính 10%.</li>
         <li>Sản lượng: hệ số PVout 2026 của EVN ở nơi có ghi EVN. Nơi ghi ước tính cần đối chiếu lại.</li>
-        <li>Giá lắp, giá pin và giá bán điện dư là số tham khảo. Hãy sửa theo báo giá thật.</li>
-        <li>Mỗi năm trừ 1% vốn cho bảo trì, thay thiết bị. Tấm pin giảm sản lượng 0,5% mỗi năm.</li>
-        <li>Gợi ý dừng ở cỡ mà tấm cuối cùng thêm vào vẫn hoàn vốn trong 8 năm.</li>
+        <li>Giá lắp, giá pin và giá bán điện dư là số tham khảo. Hãy sửa trong Cài đặt theo báo giá thật.</li>
+        <li id="srcA"></li>
+        <li id="srcB"></li>
       </ul>
       <p>Kết quả để ước lượng, không thay cho khảo sát và báo giá.</p>
     </details>
   </section>
 </main>
+<dialog id="set" aria-labelledby="setT">
+  <form id="g" method="dialog" autocomplete="off">
+    <div class="top"><h2 id="setT">Cài đặt</h2><button class="btn">Xong</button></div>
+    <div class="body">
+      <p class="sub">Lưu trên máy này. Ô bỏ trống sẽ về số ban đầu.</p>
+      <div id="groups"></div>
+      <label class="check"><input type="checkbox" id="sell" data-c="sell"> Có hợp đồng bán điện dư</label>
+      <div id="sellBox"></div>
+      <button type="button" id="reset" class="link">Đưa tất cả về số ban đầu</button>
+    </div>
+  </form>
+</dialog>
 <a id="bar" href="#out"></a>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="app.js"></script>
