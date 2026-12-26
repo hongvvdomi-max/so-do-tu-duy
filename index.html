@@ -42,6 +42,7 @@
   <div id="ed" hidden spellcheck="false" aria-label="Nội dung"></div>
   <div id="hint" hidden></div>
   <div id="banner" hidden><span>Bạn đang xem sơ đồ được chia sẻ, chỉ xem.</span><button id="bnSave">Lưu vào sơ đồ của tôi</button><button class="g" id="bnClose">Đóng</button></div>
+  <aside id="fp" hidden aria-label="Bảng định dạng"><div id="fpB"></div></aside>
   <div id="zoom">
     <button id="zIn" aria-label="Phóng to"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <span id="zV">100%</span>
@@ -55,14 +56,21 @@
 <section id="home" aria-label="Màn hình chính">
   <div class="wrap">
     <div class="htop"><button class="ib" id="hMenu" aria-label="Thư mục và sơ đồ"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>Sơ đồ tư duy</h1></div>
-    <p class="sub">Chọn một mẫu để bắt đầu sơ đồ mới.</p>
-    <div class="target"><span>Lưu vào</span><div class="chips" id="target"></div></div>
-    <div class="tpl main" id="tpl"></div>
-    <div class="tpl more" id="tpl2"></div>
-    <h2 id="recH">Làm tiếp gần đây</h2>
-    <div class="mlist" id="recent"></div>
-    <div class="hbtns"><button class="b" id="hAll"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Tất cả sơ đồ và thư mục</button></div>
-    <p class="note">Dữ liệu lưu ngay trên máy này. Thỉnh thoảng nên sao lưu (menu 3 gạch → Sao lưu tất cả) để phòng mất máy.</p>
+    <div class="target"><span>Thư mục</span><div class="chips" id="target"></div></div>
+    <div class="hgrid">
+      <div class="hl">
+        <p class="sub" id="saveTo"></p>
+        <div class="tpl main" id="tpl"></div>
+        <div class="tpl more" id="tpl2"></div>
+      </div>
+      <div class="hr" id="hB">
+        <div class="hbh"><h2 id="hfT"></h2><span id="hfN"></span><button class="ib" id="hfAct" aria-label="Đổi tên hoặc xóa thư mục"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button></div>
+        <input id="hq" type="search" placeholder="Tìm sơ đồ trong mọi thư mục" autocomplete="off" enterkeyhint="search">
+        <div class="mlist" id="recent"></div>
+        <div class="hbtns"><button class="b" id="hImp2"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Từ dàn ý</button><button class="b" id="hBackup">Sao lưu tất cả</button><label class="b" for="file">Mở file sao lưu</label></div>
+      </div>
+    </div>
+    <p class="note">Dữ liệu lưu ngay trên máy này. Thỉnh thoảng nên sao lưu để phòng mất máy.</p>
   </div>
 </section>
 
@@ -84,6 +92,7 @@
 <input type="file" id="fImg" accept="image/*" hidden>
 <input type="file" id="fAny" hidden>
 <div id="toast" hidden></div>
+<div id="ctx" hidden role="menu"></div>
 
 <script src="js/icons.js"></script>
 <script src="js/app.js"></script>

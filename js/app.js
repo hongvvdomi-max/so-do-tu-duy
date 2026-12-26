@@ -121,9 +121,10 @@ const textW = (lines, font) => { cx.font = font; return Math.ceil(Math.max(0, ..
 const BASE = [{s: 20, w: 700, lh: 27, px: 22, py: 14, mw: 260, r: 18}, {s: 16, w: 600, lh: 22, px: 16, py: 10, mw: 230, r: 13}, {s: 15, w: 500, lh: 21, px: 12, py: 8, mw: 220, r: 9}];
 function stOf(n, d, lay) {
   const b = {...BASE[Math.min(d, 2)]}, s = n.st || {};
-  const z = s.z === 's' ? .86 : s.z === 'l' ? 1.25 : 1;
-  if (z !== 1) { b.s = Math.round(b.s * z); b.lh = Math.round(b.lh * z); b.mw = Math.round(b.mw * z); }
+  const z = s.fs ? s.fs / b.s : s.z === 's' ? .86 : s.z === 'l' ? 1.25 : 1;
+  if (z !== 1) { b.s = Math.round(b.s * z); b.lh = Math.round(b.lh * z); b.mw = Math.round(b.mw * Math.max(1, z)); }
   if (s.b) b.w = 700;
+  b.it = !!s.i;
   if (lay === 'org') b.r = d ? 6 : 8;
   return b;
 }
@@ -135,19 +136,20 @@ function lum(hex) {
 function look(o) {
   const n = o.n, s = n.st || {}, d = o.d;
   const base = d === 0 && !n.color ? '@root' : (o.color || '@ink');
-  const fm = s.f || (d <= 1 && !o.isSum ? 'solid' : 'white');
-  let fill = null, text = '@ink', stroke = null, sw = 0;
-  if (fm === 'solid') { fill = base; text = base === '@root' ? '@rootInk' : (lum(base) > .66 ? '#16181c' : '#ffffff'); }
-  else if (fm === 'soft') fill = {mix: base === '@root' ? '#16181c' : base, a: .16};
+  const fm = s.f || (d <= 1 && !o.isSum ? 'solid' : 'white'), fb = s.fc || base;
+  let fill = null, text = '@ink', stroke = null, sw = 0, dash = null;
+  if (fm === 'solid') { fill = fb; text = fb === '@root' ? '@rootInk' : (lum(fb) > .66 ? '#16181c' : '#ffffff'); }
+  else if (fm === 'soft') fill = {mix: fb === '@root' ? '#16181c' : fb, a: .16};
   else if (fm === 'white') fill = '@paper';
-  const bd = s.bd || (fm === 'solid' ? 'none' : 'thin');
-  if (bd !== 'none') { stroke = base === '@root' ? '@ink' : base; sw = bd === 'thick' ? 3 : 1.6; }
-  return {fill, text, stroke, sw, shape: s.sh || 'round', base};
+  if (s.tc) text = s.tc;
+  const has = s.bs ? s.bs !== 'none' : (s.bd ? s.bd !== 'none' : fm !== 'solid');
+  if (has) { stroke = s.bc || (base === '@root' || (fm === 'solid' && !s.fc) ? '@ink' : base); sw = s.bw || (s.bd === 'thick' ? 3 : 1.6); dash = dashOf(s.bs, sw); }
+  return {fill, text, stroke, sw, dash, shape: s.sh || 'round', base, ta: s.ta || 'center', u: !!s.u};
 }
 
 /* ================= Bố cục ================= */
 function metrics(o, check) {
-  const n = o.n, st = o.st, font = fontStr(st.w, st.s);
+  const n = o.n, st = o.st, font = fontStr(st.w, st.s, st.it);
   let lines, tw, th;
   if (edOv && edOv.id === n.id) { lines = []; tw = edOv.w; th = edOv.h; }
   else { lines = wrap(n.text, font, st.mw); tw = Math.max(8, textW(lines, font)); th = lines.length * st.lh; }
@@ -332,7 +334,27 @@ function edgeC(p, k, lay) {
   else { const dy = E.y - P.y; c.push(['C', P.x, P.y + dy * .55, E.x, E.y - dy * .45, E.x, E.y]); }
   return c;
 }
-const EW = (k, lay) => lay === 'org' ? (k.d === 1 ? 2.4 : 1.8) : k.d === 1 ? 4.5 : k.d === 2 ? 2.8 : 1.9;
+// Đường nối thon: to ở ý chính, nhỏ dần về phía nhánh
+function taper(c, w0, w1) {
+  const pts = []; let cx0 = 0, cy0 = 0;
+  for (const a of c) {
+    if (a[0] === 'M') { cx0 = a[1]; cy0 = a[2]; pts.push([cx0, cy0]); }
+    else if (a[0] === 'L') { cx0 = a[1]; cy0 = a[2]; pts.push([cx0, cy0]); }
+    else if (a[0] === 'C') { for (let i = 1; i <= 20; i++) { const t = i / 20, u = 1 - t; pts.push([u * u * u * cx0 + 3 * u * u * t * a[1] + 3 * u * t * t * a[3] + t * t * t * a[5], u * u * u * cy0 + 3 * u * u * t * a[2] + 3 * u * t * t * a[4] + t * t * t * a[6]]); } cx0 = a[5]; cy0 = a[6]; }
+  }
+  const len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const T = len[len.length - 1] || 1, Lf = [], Rt = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, hw = (w0 + (w1 - w0) * len[i] / T) / 2;
+    Lf.push([pts[i][0] - dy / l * hw, pts[i][1] + dx / l * hw]); Rt.push([pts[i][0] + dy / l * hw, pts[i][1] - dx / l * hw]);
+  }
+  const e = pts[pts.length - 1], q = pts[Math.max(0, pts.length - 2)], ex = e[0] - q[0], ey = e[1] - q[1], el = Math.hypot(ex, ey) || 1, r = w1 / 2;
+  const out = [['M', Lf[0][0], Lf[0][1]], ...Lf.slice(1).map(p => ['L', p[0], p[1]])];
+  out.push(['Q', e[0] + ex / el * r * 1.3, e[1] + ey / el * r * 1.3, Rt[Rt.length - 1][0], Rt[Rt.length - 1][1]]);
+  for (let i = Rt.length - 2; i >= 0; i--) out.push(['L', Rt[i][0], Rt[i][1]]);
+  out.push(['Z']); return out;
+}
+const EW = (k, lay) => lay === 'org' ? (k.d === 1 ? 1.9 : 1.5) : k.d === 1 ? 3 : k.d === 2 ? 2.1 : 1.6;
 function braceC(b, so) {
   const {or, dir, at, c0, c1} = b, w = 12 * dir, m = (c0 + c1) / 2, r = Math.max(2, Math.min(8, (c1 - c0) / 4)), E = entry(so);
   if (or === 'h') { const xm = at + w / 2, xe = at + w; return [['M', at, c0], ['Q', xm, c0, xm, c0 + r], ['L', xm, m - r], ['Q', xm, m, xe, m], ['Q', xm, m, xm, m + r], ['L', xm, c1 - r], ['Q', xm, c1, at, c1], ['M', xe, m], ['L', E.x, E.y]]; }
@@ -342,14 +364,14 @@ const togglePos = o => o.lk ? {x: o.x + 12, y: o.y + o.h + 10} : o.or === 'h' ? 
 
 function nodeItems(o, push, op) {
   const n = o.n, lk = look(o), gk = 'n:' + n.id, {x, y, w, h, st} = o;
-  if (op.ui && op.sel === n.id) push({t: 'p', c: rrC(x - 5, y - 5, w + 10, h + 10, (lk.shape === 'pill' ? h / 2 : st.r) + 5), s: '@sel', w: 2.5, ui: 1, g: gk});
+  if (op.ui && (op.sel === n.id || (op.sels && op.sels.has(n.id)))) push({t: 'p', c: rrC(x - 5, y - 5, w + 10, h + 10, (lk.shape === 'pill' ? h / 2 : st.r) + 5), s: '@sel', w: 2.5, ui: 1, g: gk});
   if (op.ui && op.drop === n.id) push({t: 'p', c: rrC(x - 6, y - 6, w + 12, h + 12, st.r + 6), s: '#ff5a36', w: 3, ui: 1, g: gk});
   if (lk.shape === 'line') {
     push({t: 'p', c: rrC(x, y, w, h, 4), f: 'transparent', g: gk, ui: 1});
     push({t: 'p', c: [['M', x, y + h], ['L', x + w, y + h]], s: o.color || '@ink', w: 2.5, cap: 'round', g: gk});
   } else {
     const r = lk.shape === 'pill' ? h / 2 : lk.shape === 'rect' ? 3 : st.r;
-    push({t: 'p', c: rrC(x, y, w, h, r), f: lk.fill || 'transparent', s: lk.stroke, w: lk.sw, g: gk, sh: n.st && n.st.shd});
+    push({t: 'p', c: rrC(x, y, w, h, r), f: lk.fill || 'transparent', s: lk.stroke, w: lk.sw, dash: lk.dash, cap: n.st && n.st.bs === 'dot' ? 'round' : null, g: gk, sh: n.st && n.st.shd});
   }
   if (o.iw) push({t: 'i', x: x + (w - o.iw) / 2, y: y + st.py, w: o.iw, h: o.ih, src: imgs[n.img.id] || null, g: gk});
   let rx = x + (w - o.rowW) / 2;
@@ -364,7 +386,12 @@ function nodeItems(o, push, op) {
   o.tx = rx; o.ty = rc - o.th / 2;
   if (!(op.edit === n.id)) {
     const tcol = op.check && n.done ? '@mute' : lk.text;
-    o.lines.forEach((l, i) => push({t: 't', x: rx + o.tw / 2, y: o.ty + i * st.lh + st.lh * .74, z: st.s, b: st.w, f: tcol, a: 'middle', s: l, g: gk}));
+    const ax = lk.ta === 'left' ? rx : lk.ta === 'right' ? rx + o.tw : rx + o.tw / 2, an = lk.ta === 'left' ? 'start' : lk.ta === 'right' ? 'end' : 'middle';
+    o.lines.forEach((l, i) => {
+      const by = o.ty + i * st.lh + st.lh * .74;
+      push({t: 't', x: ax, y: by, z: st.s, b: st.w, it: st.it, f: tcol, a: an, s: l, g: gk});
+      if (lk.u && l) { cx.font = o.font; const lw = cx.measureText(l).width, x0 = an === 'start' ? ax : an === 'end' ? ax - lw : ax - lw / 2; push({t: 'p', c: [['M', x0, by + st.s * .16], ['L', x0 + lw, by + st.s * .16]], s: tcol, w: Math.max(1, st.s / 14), g: gk}); }
+    });
   }
   rx += o.tw + 6;
   for (const k of o.inds) { push({t: 'p', c: tx(parseD(IND[k]), rx, rc - 8, 1), s: lk.text, w: 1.5, cap: 'round', g: 'bd:' + k + ':' + n.id}); push({t: 'p', c: rrC(rx - 2, rc - 10, 20, 20, 4), f: 'transparent', g: 'bd:' + k + ':' + n.id, ui: 1}); rx += 18; }
@@ -387,7 +414,10 @@ function scene(m, Lm, op = {}) {
   const out = [], lay = m.layout || 'balanced', push = it => out.push(it);
   const sb = shapeBoxes(m, Lm, op);
   shapeLayer(m, Lm, 'under', push, op, sb);
-  for (const o of Lm.values()) if (o.parent && !o.isSum) push({t: 'p', c: edgeC(o.parent, o, lay), s: o.color, w: EW(o, lay), cap: 'round', join: 'round', g: 'e:' + o.n.id, np: 1});
+  for (const o of Lm.values()) if (o.parent && !o.isSum) {
+    if (o.d === 1 && lay !== 'org') push({t: 'p', c: taper(edgeC(o.parent, o, lay), 5, 2), f: o.color, g: 'e:' + o.n.id, np: 1});
+    else push({t: 'p', c: edgeC(o.parent, o, lay), s: o.color, w: EW(o, lay), cap: 'round', join: 'round', g: 'e:' + o.n.id, np: 1});
+  }
   for (const o of Lm.values()) for (const s of o.sums) if (s.placed) push({t: 'p', c: braceC(s.br, s.o), s: s.br.color, w: 2, cap: 'round', join: 'round', g: 'e:' + s.o.n.id, np: 1});
   for (const o of Lm.values()) nodeItems(o, push, op);
   shapeLayer(m, Lm, 'over', push, op, sb);
@@ -472,7 +502,8 @@ function calloutC(b, r, tw) {
   c.push(['L', x, y + r], ['C', x, y + k, x + k, y, x + r, y], ['Z']);
   return c;
 }
-const fillOf = (s, st) => st.fill ? (s.t === 'rect' || s.t === 'ell' || s.t === 'poly' ? {mix: st.fill, a: .16} : st.fill) : null;
+const isBox = s => s.t === 'rect' || s.t === 'ell' || s.t === 'poly';
+const fillOf = (s, st) => { if (!st.fill) return null; const a = st.fa ?? (isBox(s) ? .16 : 1); return a >= 1 ? st.fill : {mix: st.fill, a}; };
 function textItems(b, st, gk, push, s) {
   const pad = b.pad || 10, n = b.lines.length;
   const top = b.y + (b.h - n * b.lh) / 2;
@@ -488,8 +519,8 @@ function shapeLayer(m, Lm, layer, push, op, sb) {
     const fl = fillOf(s, st);
     if (s.t === 'rect' || s.t === 'ell' || s.t === 'poly') {
       const c = s.t === 'rect' ? rrC(b.x, b.y, b.w, b.h, st.r) : s.t === 'ell' ? ellC(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, b.h / 2) : polyC(s.pts, st.r);
+      if (op.ui) push({t: 'p', c, f: 'transparent', s: 'transparent', w: 18, g: gk, ui: 1});
       push({t: 'p', c, f: fl, s: col, w: st.w, dash, cap: st.dash === 'dot' ? 'round' : 'butt', join: 'round', g: gk, sh: st.shd, np: 1});
-      if (op.ui) push({t: 'p', c, s: 'transparent', w: 18, g: gk, hs: 1, ui: 1});
     } else if (s.t === 'arrow') {
       const A = b.A, Bp = b.B, C = arrowCtl(A, Bp, s.bend || 0);
       let a2 = A, b2 = Bp;
@@ -497,9 +528,9 @@ function shapeLayer(m, Lm, layer, push, op, sb) {
       if (col && (st.head === 'start' || st.head === 'both')) a2 = head(A, C, st.w, col, gk, push);
       const c = [['M', a2.x, a2.y], ['Q', C.x, C.y, b2.x, b2.y]];
       push({t: 'p', c, s: col, w: st.w, dash, cap: 'round', g: gk, np: 1});
-      if (op.ui) push({t: 'p', c: [['M', A.x, A.y], ['Q', C.x, C.y, Bp.x, Bp.y]], s: 'transparent', w: 20, g: gk, hs: 1, ui: 1});
+      if (op.ui) push({t: 'p', c: [['M', A.x, A.y], ['Q', C.x, C.y, Bp.x, Bp.y]], s: 'transparent', w: 28, g: gk, hs: 1, ui: 1});
     } else if (s.t === 'text') {
-      push({t: 'p', c: rrC(b.x, b.y, b.w, b.h, st.r), f: fl || 'transparent', s: st.fill && st.c && st.dash !== 'none' ? st.c : null, w: st.w, dash, g: gk, sh: st.shd && st.fill});
+      push({t: 'p', c: rrC(b.x, b.y, b.w, b.h, st.r), f: fl || 'transparent', s: st.c && st.dash !== 'none' ? st.c : null, w: st.w, dash, g: gk, sh: st.shd && st.fill});
       if (op.editS !== s.id) textItems(b, st, gk, push, s);
     } else if (s.t === 'call') {
       push({t: 'p', c: calloutC(b, st.r, st.tw), f: fl || '@paper', s: col, w: st.w, dash, join: 'round', g: gk, sh: st.shd});
@@ -543,15 +574,18 @@ function toSVG(items, op) {
 function render() {
   if (!find(sel) && !ro) sel = map.root.id;
   if (ssel && !map.shapes.find(s => s.id === ssel)) ssel = null;
+  for (const id of [...msel.n]) if (!find(id)) msel.n.delete(id);
+  for (const id of [...msel.s]) if (!shapeById(id)) msel.s.delete(id);
+  if (selCount() === 1) normSel();
   if (view === 'map') {
     const r = build(map); L = r.L; B = r.B;
-    const op = {ui: 1, sel: ssel ? null : sel, drop: dropId, edit: ed && ed.kind === 'node' ? ed.id : null, editS: ed && ed.kind === 'shape' ? ed.id : null, edSize: ed && ed.kind === 'shape' ? ed.size : null, check: map.check, ro};
+    const op = {ui: 1, sel: ssel || isMulti() ? null : sel, sels: isMulti() ? msel.n : null, drop: dropId, edit: ed && ed.kind === 'node' ? ed.id : null, editS: ed && ed.kind === 'shape' ? ed.id : null, edSize: ed && ed.kind === 'shape' ? ed.size : null, check: map.check, ro};
     if (drag) { op.fade = drag.skip; op.dragT = {id: drag.id, dx: drag.dx, dy: drag.dy}; }
     const items = scene(map, L, op);
     world.innerHTML = toSVG(items, op);
     apply();
   } else renderList();
-  header(); bar();
+  header(); bar(); fpSync();
 }
 function apply() {
   world.setAttribute('transform', `translate(${vw.x},${vw.y}) scale(${vw.k})`);
@@ -597,21 +631,26 @@ function shapeHandles(s) {
 function drawUI() {
   let h = '';
   if (view === 'map') {
-    if (ssel) {
+    const dashBox = (b, pad = 6) => { const a = S(b.x, b.y); return `<rect x="${a.x - pad}" y="${a.y - pad}" width="${b.w * vw.k + pad * 2}" height="${b.h * vw.k + pad * 2}" rx="6" style="fill:none;stroke:var(--sel);stroke-width:1.5;stroke-dasharray:5 4" class="np"/>`; };
+    if (isMulti()) {
+      if (msel.s.size) { const sb = shapeBoxes(map, L, {}); for (const id of msel.s) if (sb[id]) h += dashBox(sb[id]); }
+    } else if (ssel) {
       const s = map.shapes.find(x => x.id === ssel), r = s && shapeHandles(s);
       if (r && r.box) {
-        const a = S(r.box.x, r.box.y);
-        if (s.t !== 'arrow') h += `<rect x="${a.x - 6}" y="${a.y - 6}" width="${r.box.w * vw.k + 12}" height="${r.box.h * vw.k + 12}" rx="6" style="fill:none;stroke:var(--sel);stroke-width:1.5;stroke-dasharray:5 4" class="np"/>`;
+        if (s.t !== 'arrow') h += dashBox(r.box);
         if (!ro) for (const [x, y, id] of r.hs) { const p = S(x, y), mid = id === 'hm'; h += `<g data-h="${id}"><circle cx="${p.x}" cy="${p.y}" r="18" fill="transparent"/><circle cx="${p.x}" cy="${p.y}" r="${mid ? 8 : 7}" style="fill:${mid ? 'var(--sel)' : 'var(--paper)'};stroke:var(--sel);stroke-width:2"/></g>`; }
       }
-    } else if (!ro && !ed && !drag && sel && !(drawOn && tool !== 'select')) {
+    } else if (!ro && !ed && !drag && sel && !multiOn && !(drawOn && tool !== 'select')) {
       const o = L.get(sel);
       if (o) for (const [x, y, id] of nodeHandles(o)) h += plusH(x, y, id);
     }
     if (draft) {
-      const st = SDEF[draft.t] || {};
-      if (draft.t === 'rect' || draft.t === 'ell') { const a = S(Math.min(draft.x0, draft.x1), Math.min(draft.y0, draft.y1)), w = Math.abs(draft.x1 - draft.x0) * vw.k, hh = Math.abs(draft.y1 - draft.y0) * vw.k; h += draft.t === 'rect' ? `<rect x="${a.x}" y="${a.y}" width="${w}" height="${hh}" rx="${(st.r || 0) * vw.k}" class="np" style="fill:#6e56cf14;stroke:#6e56cf;stroke-width:2;stroke-dasharray:6 4"/>` : `<ellipse cx="${a.x + w / 2}" cy="${a.y + hh / 2}" rx="${w / 2}" ry="${hh / 2}" class="np" style="fill:#6e56cf14;stroke:#6e56cf;stroke-width:2;stroke-dasharray:6 4"/>`; }
-      if (draft.t === 'arrow') { const a = S(draft.x0, draft.y0), b = S(draft.x1, draft.y1); h += `<path d="M${a.x} ${a.y}L${b.x} ${b.y}" class="np" style="stroke:#6e56cf;stroke-width:2;stroke-dasharray:6 4"/>`; }
+      const st = Object.assign({}, SDEF[draft.t] || {}, (store.sdef || {})[draft.t] || {}), dsh = 'fill:#6e56cf14;stroke:#6e56cf;stroke-width:2;stroke-dasharray:6 4';
+      const a0 = S(draft.x0, draft.y0), a1 = S(draft.x1, draft.y1);
+      h += `<circle cx="${a0.x}" cy="${a0.y}" r="5" class="np" style="fill:#6e56cf"/>`;
+      if (draft.t === 'rect' || draft.t === 'ell') { const a = S(Math.min(draft.x0, draft.x1), Math.min(draft.y0, draft.y1)), w = Math.abs(draft.x1 - draft.x0) * vw.k, hh = Math.abs(draft.y1 - draft.y0) * vw.k; h += draft.t === 'rect' ? `<rect x="${a.x}" y="${a.y}" width="${w}" height="${hh}" rx="${Math.min((st.r || 0) * vw.k, w / 2, hh / 2)}" class="np" style="${dsh}"/>` : `<ellipse cx="${a.x + w / 2}" cy="${a.y + hh / 2}" rx="${w / 2}" ry="${hh / 2}" class="np" style="${dsh}"/>`; }
+      if (draft.t === 'arrow') h += `<path d="M${a0.x} ${a0.y}L${a1.x} ${a1.y}" class="np" style="stroke:#6e56cf;stroke-width:2;stroke-dasharray:6 4"/>`;
+      if (draft.t === 'call') { const bw = 220 * vw.k, bh = 56 * vw.k; h += `<path d="M${a0.x} ${a0.y}L${a1.x} ${a1.y}" class="np" style="stroke:#6e56cf;stroke-width:2;stroke-dasharray:6 4"/><rect x="${a1.x - bw / 2}" y="${a1.y - bh / 2}" width="${bw}" height="${bh}" rx="${8 * vw.k}" class="np" style="${dsh}"/>`; }
     }
     if (polyDraft && polyDraft.pts.length) {
       const pts = polyDraft.pts.map(p => S(p.x, p.y)); let d = 'M' + pts.map(p => p.x + ' ' + p.y).join('L');
@@ -636,9 +675,13 @@ function header() {
   $('#zoom').hidden = view !== 'map';
   $('#banner').hidden = !ro;
   const hint = $('#hint');
-  if (view === 'map' && drawOn && tool !== 'select') { hint.hidden = false; hint.textContent = HINTS[tool] + (snapOn ? '' : ' (đang tắt bắt điểm)'); } else hint.hidden = true;
+  let t = '';
+  if (view === 'map' && drawOn && tool !== 'select') t = (draft && draft.pend ? HINT2[tool] : HINTS[tool]) + (snapOn ? '' : ' (đang tắt bắt điểm)');
+  else if (view === 'map' && multiOn) t = 'Chạm để thêm hoặc bỏ từng ô, từng hình. Bấm Xong khi chọn đủ.';
+  hint.hidden = !t; hint.textContent = t;
 }
-const HINTS = {rect: 'Kéo để vẽ chữ nhật. Vẽ quanh các ô để khung tự bám theo ô.', ell: 'Kéo để vẽ hình tròn hoặc elip.', poly: 'Chạm từng đỉnh, chạm lại điểm đầu để khép hình.', arrow: 'Kéo từ điểm đầu tới điểm cuối. Thả lên ô để mũi tên bám theo ô.', text: 'Chạm vào chỗ muốn đặt chữ.', call: 'Chạm vào chỗ muốn đặt ghi chú, rồi kéo đầu đuôi tới chỗ cần chỉ.'};
+const HINTS = {rect: 'Chạm góc đầu rồi chạm góc đối diện, hoặc giữ và kéo. Vẽ quanh các ô để khung bám theo ô.', ell: 'Chạm góc đầu rồi chạm góc đối diện, hoặc giữ và kéo.', poly: 'Chạm từng đỉnh, chạm lại điểm đầu để khép hình.', arrow: 'Chạm điểm gốc rồi chạm điểm mũi, hoặc giữ và kéo. Chạm lên ô để mũi tên bám ô.', text: 'Chạm vào chỗ muốn đặt chữ.', call: 'Chạm chỗ cần chỉ (đầu đuôi), rồi chạm chỗ đặt khung ghi chú.'};
+const HINT2 = {rect: 'Chạm góc đối diện để xong hình.', ell: 'Chạm góc đối diện để xong hình.', arrow: 'Chạm điểm mũi tên.', call: 'Chạm chỗ đặt khung ghi chú.'};
 
 /* ================= Thanh công cụ dưới ================= */
 const IC = {
@@ -646,13 +689,12 @@ const IC = {
   sib: '<path d="M4 7h16M4 17h8"/><path d="M17 14v6M14 17h6"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13 7 4 4"/>',
   color: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1.3 1-1.6 2-1.6H18a3 3 0 0 0 3-3C21 6.5 17 3 12 3z"/><path d="M7.5 11h.01M10 7.5h.01M14.5 7.5h.01"/>',
-  style: '<path d="M14 4 20 10l-7 7-6-6z"/><path d="M7 11 4 14c-1 1-1 3 0 4s3 1 4 0l3-3"/>',
   icon: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
   note: '<path d="M5 5h14v10l-5 5H5z"/><path d="M14 20v-5h5"/>',
   link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
   img: '<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',
   file: '<path d="m15 7-6.5 6.5a1.6 1.6 0 0 0 2.3 2.3L17.3 9.3a3.3 3.3 0 0 0-4.6-4.6L6 11.4a5 5 0 0 0 7 7L19.5 12"/>',
-  brace: '<path d="M9 4c-2 0-3 1-3 3v2.5C6 11 5 12 3.5 12 5 12 6 13 6 14.5V17c0 2 1 3 3 3"/><path d="M14 12h6"/>',
+  brace: '<path d="M5 4c2 0 3 1 3 3v2.5C8 11 9 12 10.5 12 9 12 8 13 8 14.5V17c0 2-1 3-3 3"/><path d="M13.5 12H20"/>',
   fold: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12h7"/>',
   unfold: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12h7M12 8.5v7"/>',
   del: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>',
@@ -669,32 +711,66 @@ const IC = {
   fmt: '<path d="M4 7h10M4 12h16M4 17h7"/><circle cx="17" cy="7" r="2.5"/><circle cx="14" cy="17" r="2.5"/>',
   dup: '<rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   front: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>',
+  back: '<rect x="4" y="4" width="12" height="12" rx="2"/><path d="M20 8v10a2 2 0 0 1-2 2H8"/>',
   unpin: '<path d="M8 12h8M4 8l4 4-4 4M20 8l-4 4 4 4"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
-  finish: '<path d="M5 12.5 10 17l9-10"/>'
+  finish: '<path d="M5 12.5 10 17l9-10"/>',
+  multi: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/><path d="M13 7h5v3M11 17H6v-3"/>',
+  fit: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  exp: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'
 };
 const btn = (a, ic, label, cls = '', dis = false) => `<button data-a="${a}" class="${cls}"${dis ? ' disabled' : ''}><svg class="i" viewBox="0 0 24 24">${IC[ic]}</svg><span>${label}</span></button>`;
+const multiBtn = () => btn('multi', 'multi', multiOn ? 'Xong · ' + Math.max(selCount(), 1) : 'Chọn nhiều', multiOn ? 'on' : '');
 function bar() {
   if (ro) { barEl.hidden = true; return; }
   barEl.hidden = false;
   let h = '';
-  if (view === 'map' && ssel) {
+  if (view === 'map' && isMulti()) {
+    const nN = msel.n.size, nS = msel.s.size;
+    h = `<span class="cnt">Đang chọn ${nN + nS}</span>` + (multiOn ? multiBtn() : '') +
+      (nN && !nS ? btn('m-brace', 'brace', 'Ngoặc') + btn('m-fmt', 'fmt', 'Định dạng', 'pri') + btn('m-color', 'color', 'Màu') + btn('m-icon', 'icon', 'Biểu tượng') + btn('m-done', 'done', 'Đã xong') + btn('m-fold', 'fold', 'Thu gọn') : '') +
+      (nS && !nN ? btn('m-fmt', 'fmt', 'Định dạng', 'pri') + btn('m-dup', 'dup', 'Nhân bản') : '') +
+      btn('m-del', 'del', 'Xóa', 'dng') + btn('m-clear', 'close', 'Bỏ chọn');
+  } else if (view === 'map' && ssel) {
     const s = map.shapes.find(x => x.id === ssel);
-    h = btn('s-fmt', 'fmt', 'Định dạng', 'pri') + (s.t === 'text' || s.t === 'call' ? btn('s-edit', 'edit', 'Sửa chữ') : '') + btn('s-dup', 'dup', 'Nhân bản') + btn('s-front', 'front', 'Lên trên') +
-      ((s.wrap && s.wrap.ids && s.wrap.ids.length) || (s.a && s.a.n) || (s.b && s.b.n) || (s.tip && s.tip.n) ? btn('s-free', 'unpin', 'Bỏ bám ô') : '') + btn('s-del', 'del', 'Xóa', 'dng') + btn('s-done', 'done', 'Xong');
+    h = btn('s-fmt', 'fmt', 'Định dạng', 'pri') + (s.t === 'text' || s.t === 'call' ? btn('s-edit', 'edit', 'Sửa chữ') : '') + multiBtn() + btn('s-dup', 'dup', 'Nhân bản') + btn('s-front', 'front', 'Lên trên') + btn('s-back', 'back', 'Xuống dưới') +
+      (attached(s) ? btn('s-free', 'unpin', 'Bỏ bám ô') : '') + btn('s-del', 'del', 'Xóa', 'dng') + btn('s-done', 'done', 'Xong');
   } else if (view === 'map' && drawOn) {
-    h = ['sel', 'rect', 'poly', 'ell', 'arrow', 'text', 'call'].map(t => btn('t-' + t, t, t === 'sel' ? 'Chọn' : SNAME[t] === 'Ghi chú có đuôi' ? 'Ghi chú' : SNAME[t], tool === (t === 'sel' ? 'select' : t) ? 'on' : '')).join('') +
-      '<span class="sep"></span>' + (polyDraft ? btn('t-finish', 'finish', 'Khép hình', 'pri', polyDraft.pts.length < 3) + btn('t-cancel', 'close', 'Hủy') : '') +
+    h = ['sel', 'rect', 'poly', 'ell', 'arrow', 'text', 'call'].map(t => btn('t-' + t, t, t === 'sel' ? 'Chọn' : t === 'call' ? 'Ghi chú' : SNAME[t], tool === (t === 'sel' ? 'select' : t) ? 'on' : '')).join('') +
+      '<span class="sep"></span>' + (polyDraft ? btn('t-finish', 'finish', 'Khép hình', 'pri', polyDraft.pts.length < 3) : '') + (polyDraft || draft ? btn('t-cancel', 'close', 'Hủy') : '') +
       btn('t-snap', 'snap', snapOn ? 'Bắt điểm: bật' : 'Bắt điểm: tắt', snapOn ? 'pri' : '') + btn('t-off', 'close', 'Tắt vẽ');
   } else {
     const f = find(sel), isRoot = f && !f.p, isSum = f && f.s, hasK = f && f.n.children.length;
-    h = btn('child', 'child', 'Ý con', 'pri', !f || isSum) + btn('sib', 'sib', 'Cùng cấp', '', !f || isSum) + btn('edit', 'edit', 'Sửa', '', !f) + btn('color', 'color', 'Màu', '', !f) + btn('style', 'style', 'Kiểu', '', !f) +
+    h = btn('child', 'child', 'Ý con', 'pri', !f || isSum) + btn('sib', 'sib', 'Cùng cấp', '', !f || isSum) + (view === 'map' ? multiBtn() : '') + btn('edit', 'edit', 'Sửa', '', !f) + btn('fmt', 'fmt', 'Định dạng', '', !f || view !== 'map') + btn('color', 'color', 'Màu', '', !f) +
       btn('icon', 'icon', 'Biểu tượng', '', !f) + btn('note', 'note', 'Ghi chú', '', !f) + btn('link', 'link', 'Link', '', !f) + btn('img', 'img', 'Ảnh', '', !f) + btn('file', 'file', 'Tệp', '', !f) +
-      btn('brace', 'brace', isSum ? 'Ngoặc' : 'Ngoặc', '', !f || isRoot) + btn('fold', f && f.n.collapsed ? 'unfold' : 'fold', f && f.n.collapsed ? 'Mở ra' : 'Thu gọn', '', !hasK || isRoot) +
+      btn('brace', 'brace', 'Ngoặc', '', !f || isRoot) + btn('fold', f && f.n.collapsed ? 'unfold' : 'fold', f && f.n.collapsed ? 'Mở ra' : 'Thu gọn', '', !hasK || isRoot) +
       btn('del', 'del', 'Xóa', 'dng', !f || isRoot) + btn('more', 'more', 'Thêm', '', !f);
   }
   barEl.innerHTML = h;
 }
+const attached = s => (s.wrap && s.wrap.ids && s.wrap.ids.length) || (s.a && s.a.n) || (s.b && s.b.n) || (s.tip && s.tip.n);
+
+/* ================= Chọn nhiều ================= */
+const msel = {n: new Set(), s: new Set()};
+let multiOn = false;
+const selCount = () => msel.n.size + msel.s.size;
+const isMulti = () => selCount() > 1;
+function clearMulti() { msel.n.clear(); msel.s.clear(); }
+function normSel() {
+  const c = selCount();
+  if (c === 1) { if (msel.n.size) { sel = [...msel.n][0]; ssel = null; } else { ssel = [...msel.s][0]; sel = null; } clearMulti(); }
+  else if (c > 1) { sel = msel.n.size ? [...msel.n].pop() : null; ssel = null; }
+}
+function toggleSel(kind, id) {
+  if (!selCount()) { if (ssel) msel.s.add(ssel); else if (sel) msel.n.add(sel); }
+  const set = kind === 'n' ? msel.n : msel.s;
+  if (set.has(id)) set.delete(id); else set.add(id);
+  if (!selCount()) { sel = null; ssel = null; }
+  normSel(); render(); fpSync();
+}
+function selNodes() { return isMulti() ? [...msel.n].map(id => find(id)).filter(Boolean) : (sel && !ssel ? [find(sel)].filter(Boolean) : []); }
+function selShapes() { return isMulti() ? [...msel.s].map(shapeById).filter(Boolean) : (ssel ? [shapeById(ssel)].filter(Boolean) : []); }
 
 /* ================= Tìm, thay đổi, hoàn tác ================= */
 function find(id, m = map) { let r = null; walk(m.root, (n, p, d, s) => { if (n.id === id) { r = {n, p, s: s || null, d}; return false; } }); return r; }
@@ -716,6 +792,7 @@ function addNode(kind) {
   const f = find(sel); if (!f) return;
   if (f.s) return toast('Ô tổng kết không có ý con');
   const c = N('Ý tưởng mới');
+  if (store.ndef) c.st = deep(store.ndef);
   snap();
   if (kind === 'child' || kind.startsWith('side:') || !f.p) {
     f.n.collapsed = false;
@@ -774,13 +851,15 @@ function edit(id, fresh) {
   if (ro) return;
   if (view === 'list') return editList(id, fresh);
   const o = L.get(id); if (!o) return;
-  sel = id; ssel = null;
+  sel = id; ssel = null; clearMulti(); multiOn = false;
+  if (drawOn) { drawOn = false; tool = 'select'; polyDraft = null; draft = null; }
   const H = main.clientHeight, sy = vw.y + (o.y + o.h / 2) * vw.k;
   if (coarse && (sy > H * .45 || sy < 40)) vw.y += H * .32 - sy;
   const lk = look(o);
   ed = {kind: 'node', id, fresh, before: snapState(), orig: o.n.text};
-  edEl.style.font = fontStr(o.st.w, o.st.s); edEl.style.lineHeight = o.st.lh + 'px';
-  edEl.style.maxWidth = o.st.mw + 'px'; edEl.style.color = colr(lk.text); edEl.style.textAlign = 'center';
+  edEl.style.font = fontStr(o.st.w, o.st.s, o.st.it); edEl.style.lineHeight = o.st.lh + 'px';
+  edEl.style.maxWidth = o.st.mw + 'px'; edEl.style.color = colr(lk.text); edEl.style.textAlign = lk.ta;
+  edEl.style.textDecoration = lk.u ? 'underline' : 'none';
   edEl.textContent = o.n.text; plain(edEl); edEl.hidden = false;
   edOv = {id, w: o.tw, h: o.th};
   render(); edEl.focus(); selectAll(edEl); syncEd();
@@ -793,7 +872,7 @@ function editShape(id, fresh) {
   ed = {kind: 'shape', id, fresh, before: snapState(), orig: s.txt, size: null};
   edEl.style.font = font; edEl.style.lineHeight = lh + 'px'; edEl.style.color = colr(st.tc);
   edEl.style.maxWidth = s.t === 'call' ? Math.max(40, s.w - 28) + 'px' : '1600px';
-  edEl.style.textAlign = st.ta === 'left' ? 'left' : st.ta === 'right' ? 'right' : 'center';
+  edEl.style.textAlign = st.ta === 'left' ? 'left' : st.ta === 'right' ? 'right' : 'center'; edEl.style.textDecoration = 'none';
   edEl.textContent = s.txt || ''; plain(edEl); edEl.hidden = false;
   ed.size = {w: edEl.offsetWidth, h: edEl.offsetHeight};
   render(); edEl.focus(); selectAll(edEl); syncEd();
@@ -852,10 +931,16 @@ const CHEV = '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
 function iconSVG(id, size = 20) { const items = []; iconItems(id, 0, 0, 24, '', it => items.push(it)); return `<svg viewBox="0 0 24 24" width="${size}" height="${size}">${items.map(itemSVG).join('')}</svg>`; }
 function renderList() {
   const rows = [];
-  const row = (n, d, s) => {
-    const kids = n.children.length, cls = ['lr', 'd' + Math.min(d, 2)];
+  const row = (n, d, s, trail = [false]) => {
+    const kids = n.children.length, cls = ['lr', 'd' + Math.min(d, 3)];
     if (n.id === sel) cls.push('sel'); if (n.collapsed) cls.push('closed'); if (map.check && n.done && d) cls.push('done'); if (s) cls.push('sum');
     let h = `<div class="${cls.join(' ')}" data-id="${n.id}" style="padding-left:${8 + Math.min(d, 8) * 22}px">`;
+    // nét cây thư mục
+    for (let j = 1; j <= Math.min(d, 8); j++) {
+      const x = 22 + (j - 1) * 22, lv = j >= 3 ? ' f' : '';
+      if (j < d) { if (trail[j]) h += `<i class="tl v${lv}" style="left:${x}px"></i>`; }
+      else h += `<i class="tl ${trail[j] ? 't' : 'l'}${lv}" style="left:${x}px;width:${kids && !s ? 10 : 18}px"></i>`;
+    }
     h += kids && d && !s ? `<button class="cv" data-cv="${n.id}" aria-label="Mở hoặc thu nhánh">${CHEV}</button>` : '<span class="sp"></span>';
     if (map.check && d && !s) h += `<span class="ck${n.done ? ' on' : ''}" data-ck="${n.id}" role="checkbox" aria-checked="${!!n.done}"></span>`;
     if (n.icons && n.icons.length) h += `<span class="ics">${n.icons.filter(k => ICONS[k]).map(k => iconSVG(k)).join('')}</span>`;
@@ -863,7 +948,10 @@ function renderList() {
     const meta = [n.note ? 'ghi chú' : '', n.link ? 'link' : '', n.files && n.files.length ? n.files.length + ' tệp' : '', n.img ? 'ảnh' : '', n.collapsed && kids ? count(n) + ' ý' : ''].filter(Boolean).join(' · ');
     if (meta) h += `<span class="meta">${esc(meta)}</span>`;
     rows.push(h + '</div>');
-    if (!n.collapsed || !d) { n.children.forEach(c => row(c, d + 1)); (n.sums || []).forEach(x => row(x.node, d + 1, x)); }
+    if (!n.collapsed || !d) {
+      const ks = [...n.children.map(c => [c, null]), ...(n.sums || []).map(x => [x.node, x])];
+      ks.forEach(([c, x], i) => row(c, d + 1, x, [...trail.slice(0, d + 1), i < ks.length - 1]));
+    }
   };
   row(map.root, 0);
   listEl.innerHTML = `<div class="wrap"><div class="top"><h1>Danh sách ý</h1><button data-la="open">Mở tất cả</button><button data-la="close">Thu tất cả</button></div><div class="lgrp">${rows.join('')}</div></div>`;
@@ -970,39 +1058,48 @@ const toW = (x, y) => { const r = svg.getBoundingClientRect(); return {x: (x - r
 const shapeById = id => map.shapes.find(s => s.id === id);
 
 svg.addEventListener('pointerdown', e => {
+  closeCtx();
+  if (e.pointerType === 'mouse' && e.button !== 0) return;   // chuột phải, chuột giữa: không kéo
   if (ed) { edEl.blur(); endEdit(); }
   try { svg.setPointerCapture(e.pointerId); } catch (x) {}
   pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
   if (pts.size === 2) {
     if (g) clearTimeout(g.timer);
     if (drag) { drag = null; dropId = null; }
-    draft = null; snapMark = null;
+    if (draft && !draft.pend) draft = null;
+    snapMark = null;
     const [a, b] = [...pts.values()];
     g = {t: 'pinch', d: dist(a, b) || 1, k: vw.k, c: mid(a, b), vx: vw.x, vy: vw.y}; render(); return;
   }
   if (pts.size > 2) return;
   const H = e.target.closest('[data-h]')?.dataset.h, G = e.target.closest('[data-g]')?.dataset.g || '';
   const w0 = toW(e.clientX, e.clientY);
-  g = {t: 'tap', x: e.clientX, y: e.clientY, vx: vw.x, vy: vw.y, w0, mouse: e.pointerType === 'mouse', H, G};
+  g = {t: 'tap', x: e.clientX, y: e.clientY, vx: vw.x, vy: vw.y, w0, mouse: e.pointerType === 'mouse', H, G, shift: e.shiftKey || e.metaKey || e.ctrlKey};
   if (ro) return;
   if (H && /^h/.test(H)) { const s = shapeById(ssel); if (s) { g.t = 'handle'; g.orig = deep(s); snap(); } return; }
   if (H) return;
-  if (drawOn && tool !== 'select' && tool !== 'poly' && !G.startsWith('s:')) {
-    if (tool === 'rect' || tool === 'ell' || tool === 'arrow') { const p = snapPt(w0.x, w0.y, tool === 'arrow'); g.t = 'draw'; g.p0 = p; draft = {t: tool, x0: p.x, y0: p.y, x1: p.x, y1: p.y}; drawUI(); }
-    return;
+  if (drawOn && (tool === 'rect' || tool === 'ell' || tool === 'arrow' || tool === 'call')) {
+    // Vẽ: chạm hai lần (điểm đầu, điểm cuối) hoặc giữ và kéo
+    if (draft && draft.pend) { g.t = 'draw2'; const p = snapPt(w0.x, w0.y, tool === 'arrow'); draft.x1 = p.x; draft.y1 = p.y; draft.att1 = p.att; drawUI(); return; }
+    const p = snapPt(w0.x, w0.y, tool === 'arrow' || tool === 'call');
+    g.t = 'draw'; draft = {t: tool, x0: p.x, y0: p.y, x1: p.x, y1: p.y, att0: p.att || null}; drawUI(); return;
   }
+  if (drawOn && (tool === 'poly' || tool === 'text')) return;
   const kind = G.split(':')[0], id = G.split(':').pop();
-  if (kind === 's') {
-    if (ssel === id || g.mouse) g.moveReady = id;
-    else g.timer = setTimeout(() => { if (g && g.t === 'tap') { g.moveReady = id; ssel = id; render(); vib(); } }, 380);
-  }
-  if (kind === 'n' && id !== map.root.id && !find(id)?.s) {
+  if (kind === 's' && !g.shift && !multiOn) g.moveReady = id;
+  if (kind === 's' && (g.shift || multiOn) && msel.s.has(id)) g.moveReady = id;
+  if (kind === 'n' && id !== map.root.id && !find(id)?.s && !g.shift && !multiOn) {
     if (!g.mouse) g.timer = setTimeout(() => { if (g && g.t === 'tap') { startDrag(id); vib(); } }, 380);
   }
 });
 const vib = () => { try { navigator.vibrate?.(12); } catch (x) {} };
 svg.addEventListener('pointermove', e => {
-  if (!pts.has(e.pointerId)) { if (polyDraft && e.pointerType === 'mouse') { polyDraft.hover = snapPt(...Object.values(toW(e.clientX, e.clientY))); drawUI(); } return; }
+  if (!pts.has(e.pointerId)) {
+    if (e.pointerType !== 'mouse') return;
+    if (polyDraft) { const w = toW(e.clientX, e.clientY); polyDraft.hover = snapPt(w.x, w.y, false); drawUI(); }
+    else if (draft && draft.pend) { const w = toW(e.clientX, e.clientY), p = snapPt(w.x, w.y, draft.t === 'arrow'); draft.x1 = p.x; draft.y1 = p.y; draft.att1 = p.att; drawUI(); }
+    return;
+  }
   pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
   if (!g) return;
   if (g.t === 'pinch') {
@@ -1015,8 +1112,14 @@ svg.addEventListener('pointermove', e => {
   if (g.t === 'tap' && Math.hypot(dx, dy) > 7) {
     clearTimeout(g.timer);
     const kind = g.G.split(':')[0], id = g.G.split(':').pop();
-    if (!ro && g.moveReady) { const s = shapeById(g.moveReady); if (s) { g.t = 'move'; g.orig = deep(s); ssel = s.id; snap(); } }
-    else if (!ro && g.mouse && kind === 'n' && id !== map.root.id && !find(id)?.s) startDrag(id);
+    if (!ro && g.moveReady) {
+      const s0 = shapeById(g.moveReady);
+      if (s0) {
+        const ids = isMulti() && msel.s.has(s0.id) ? [...msel.s] : [s0.id];
+        if (ids.length === 1) { clearMulti(); ssel = s0.id; sel = null; drawOn = true; tool = 'select'; }
+        g.t = 'move'; g.orig = new Map(ids.map(i => [i, deep(shapeById(i))])); snap(); fpSync();
+      }
+    } else if (!ro && g.mouse && !g.shift && !multiOn && kind === 'n' && id !== map.root.id && !find(id)?.s) startDrag(id);
     else if (g.H) g.t = 'none';
     else g.t = 'pan';
   }
@@ -1025,11 +1128,17 @@ svg.addEventListener('pointermove', e => {
     drag.dx = dx / vw.k; drag.dy = dy / vw.k;
     let over = null; for (const o of L.values()) if (!drag.skip.has(o.n.id) && !o.isSum && w.x > o.x - 8 && w.x < o.x + o.w + 8 && w.y > o.y - 8 && w.y < o.y + o.h + 8) over = o.n.id;
     dropId = over; render();
-  } else if (g.t === 'move') { moveShape(shapeById(ssel), g.orig, w.x - g.w0.x, w.y - g.w0.y); render(); }
+  } else if (g.t === 'move') { for (const [i, o] of g.orig) moveShape(shapeById(i), o, w.x - g.w0.x, w.y - g.w0.y); render(); }
   else if (g.t === 'handle') { dragHandle(shapeById(ssel), g.orig, g.H, w); render(); }
-  else if (g.t === 'draw') { const p = snapPt(w.x, w.y, tool === 'arrow'); draft.x1 = p.x; draft.y1 = p.y; draft.att1 = p.att; drawUI(); }
+  else if (g.t === 'draw' || g.t === 'draw2') { const p = snapPt(w.x, w.y, tool === 'arrow'); draft.x1 = p.x; draft.y1 = p.y; draft.att1 = p.att; g.moved = true; drawUI(); }
 });
-function startDrag(id) { g.t = 'drag'; sel = id; ssel = null; const skip = new Set(); walk(find(id).n, n => { skip.add(n.id); }); drag = {id, dx: 0, dy: 0, skip}; render(); }
+function startDrag(id) { g.t = 'drag'; clearMulti(); sel = id; ssel = null; const skip = new Set(); walk(find(id).n, n => { skip.add(n.id); }); drag = {id, dx: 0, dy: 0, skip}; render(); }
+function cancelGesture() {
+  if (g) clearTimeout(g.timer);
+  if (g && (g.t === 'move' || g.t === 'handle')) { snapMark = null; commit(); }
+  g = null; pts.clear(); snapMark = null;
+  if (drag) { drag = null; dropId = null; render(); }
+}
 function up(e) {
   if (!pts.has(e.pointerId)) return;
   pts.delete(e.pointerId);
@@ -1053,7 +1162,17 @@ function up(e) {
     render(); return;
   }
   if (gg.t === 'move' || gg.t === 'handle') { snapMark = null; commit(); return; }
-  if (gg.t === 'draw') { finishDraw(); return; }
+  if (gg.t === 'draw') {
+    if (!ok) { draft = null; drawUI(); return; }
+    const moved = Math.hypot(e.clientX - gg.x, e.clientY - gg.y) > 12;
+    if (moved && bigEnough(draft)) return finishDraw();
+    draft.x1 = draft.x0; draft.y1 = draft.y0; draft.pend = true; snapMark = null; render(); return;
+  }
+  if (gg.t === 'draw2') {
+    if (!ok) return;
+    if (bigEnough(draft)) return finishDraw();
+    snapMark = null; drawUI(); return;
+  }
   if (gg.t !== 'tap' || !ok) return;
   // chạm
   if (gg.H && !ro) {
@@ -1062,23 +1181,34 @@ function up(e) {
   }
   const kind = gg.G.split(':')[0], id = gg.G.split(':').pop(), now = performance.now();
   if (drawOn && !ro && tool === 'poly') return polyTap(gg.w0);
-  if (drawOn && !ro && (tool === 'text' || tool === 'call') && kind !== 's') return placeTextShape(tool, gg.w0);
+  if (drawOn && !ro && tool === 'text') return placeTextShape(gg.w0);
+  const nodeKinds = ['n', 'ic', 'ck', 'bd'];
+  if (!ro && (gg.shift || multiOn) && (kind === 's' || nodeKinds.includes(kind))) return toggleSel(kind === 's' ? 's' : 'n', id);
   if (kind === 's') {
+    clearMulti(); drawOn = !ro; tool = 'select';
     if (lastTap.id === 's' + id && now - lastTap.t < 380 && !ro) { lastTap = {id: null, t: 0}; return editShape(id); }
-    lastTap = {id: 's' + id, t: now}; ssel = id; render(); return;
+    lastTap = {id: 's' + id, t: now}; ssel = id; sel = null; render(); fpSync(); return;
   }
+  if (nodeKinds.includes(kind) || kind === 'tg') { clearMulti(); if (drawOn) { drawOn = false; tool = 'select'; polyDraft = null; } }
   if (kind === 'tg') { if (!ro) fold(id); else { const f = find(id); f.n.collapsed = !f.n.collapsed; render(); } return; }
   if (kind === 'ck') { if (!ro) toggleDone(id); return; }
   if (kind === 'bd') { sel = id; ssel = null; render(); const t = gg.G.split(':')[1]; return t === 'note' ? openNote() : t === 'link' ? openLink() : openFiles(); }
   if (kind === 'ic') { sel = id; ssel = null; render(); if (!ro) openIcons(); return; }
   if (kind === 'n') {
     if (lastTap.id === id && now - lastTap.t < 380) { lastTap = {id: null, t: 0}; if (find(id)?.n.img && gg.w0 && L.get(id) && gg.w0.y < L.get(id).y + L.get(id).st.py + L.get(id).imgH) return viewImg(); return edit(id); }
-    lastTap = {id, t: now}; sel = id; ssel = null; render(); return;
+    lastTap = {id, t: now}; sel = id; ssel = null; render(); fpSync(); return;
   }
-  if (ssel) { ssel = null; render(); }
+  // chạm ra chỗ trống
+  const had = isMulti() || ssel;
+  clearMulti(); if (ssel) { ssel = null; if (!sel) sel = map.root.id; }
+  closeFP();
+  if (had) render();
 }
+const bigEnough = d => d && Math.hypot(d.x1 - d.x0, d.y1 - d.y0) * vw.k > 14;
 svg.addEventListener('pointerup', up);
 svg.addEventListener('pointercancel', up);
+svg.addEventListener('lostpointercapture', e => { if (pts.has(e.pointerId) && g && g.t !== 'pinch') up(Object.assign(new Event('pointercancel'), {pointerId: e.pointerId, clientX: g.x, clientY: g.y})); });
+addEventListener('blur', cancelGesture);
 svg.addEventListener('wheel', e => {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey) {
@@ -1092,27 +1222,29 @@ svg.addEventListener('wheel', e => {
 ['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault()));
 
 /* ================= Tạo và sửa hình vẽ ================= */
-function newShape(t, extra) { const s = Object.assign({id: rid(), t}, extra); snap(); map.shapes.push(s); ssel = s.id; sel = null; return s; }
+function newShape(t, extra) {
+  const s = Object.assign({id: rid(), t}, extra);
+  if (store.sdef && store.sdef[t]) s.st = deep(store.sdef[t]);
+  snap(); map.shapes.push(s); clearMulti(); ssel = s.id; sel = null; return s;
+}
 function finishDraw() {
   const d = draft; draft = null; snapMark = null;
   if (!d) return;
-  let x0 = Math.min(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0);
-  const tiny = Math.hypot(w, h) * vw.k < 12;
-  if (d.t === 'arrow') {
-    const a = g0att(d.x0, d.y0), b = tiny ? {x: d.x0 + 150, y: d.y0} : (d.att1 ? Object.assign({x: d.x1, y: d.y1}, d.att1) : {x: d.x1, y: d.y1});
-    newShape('arrow', {a, b, bend: 0});
+  const x0 = Math.min(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0);
+  const pt = (x, y, att) => att ? Object.assign({x, y}, att) : {x, y};
+  if (d.t === 'arrow') newShape('arrow', {a: pt(d.x0, d.y0, d.att0), b: pt(d.x1, d.y1, d.att1), bend: 0});
+  else if (d.t === 'call') {
+    const s = newShape('call', {x: d.x1 - 110, y: d.y1 - 28, w: 220, txt: 'Ghi chú', tip: pt(d.x0, d.y0, d.att0)});
+    tool = 'select'; commit(); editShape(s.id, true); return;
   } else {
-    if (tiny) { w = d.t === 'ell' ? 140 : 180; h = d.t === 'ell' ? 140 : 110; x0 = d.x0 - w / 2; y0 = d.y0 - h / 2; }
-    const s = newShape(d.t, {x: x0, y: y0, w, h});
-    if (snapOn && !tiny) {
+    const s = newShape(d.t, {x: x0, y: y0, w: Math.max(w, 10), h: Math.max(h, 10)});
+    if (snapOn) {
       const ids = [...L.values()].filter(o => o.x >= x0 - 4 && o.y >= y0 - 4 && o.x + o.w <= x0 + w + 4 && o.y + o.h <= y0 + h + 4).map(o => o.n.id);
       if (ids.length) { s.wrap = {ids, pad: 14}; toast('Khung đang bám theo ' + ids.length + ' ô, tự co giãn khi ô thay đổi'); }
     }
   }
   tool = 'select'; commit();
 }
-let lastDown = null;
-function g0att(x, y) { const p = snapPt(x, y, true); snapMark = null; return p.att ? Object.assign({x: p.x, y: p.y}, p.att) : {x, y}; }
 function polyTap(w) {
   const p = snapPt(w.x, w.y, false); snapMark = null;
   if (!polyDraft) polyDraft = {pts: []};
@@ -1125,14 +1257,7 @@ function closePoly() {
   const pts2 = polyDraft.pts; polyDraft = null;
   newShape('poly', {pts: pts2}); tool = 'select'; commit();
 }
-function placeTextShape(t, w) {
-  if (t === 'text') { const s = newShape('text', {x: w.x, y: w.y, txt: 'Tiêu đề'}); tool = 'select'; commit(); editShape(s.id, true); }
-  else {
-    const at = snapPt(w.x - 130, w.y + 110, true); snapMark = null;
-    const s = newShape('call', {x: w.x - 110, y: w.y - 35, w: 220, txt: 'Ghi chú', tip: at.att ? Object.assign({x: at.x, y: at.y}, at.att) : {x: w.x - 130, y: w.y + 110}});
-    tool = 'select'; commit(); editShape(s.id, true);
-  }
-}
+function placeTextShape(w) { drawOn = true; const s = newShape('text', {x: w.x, y: w.y, txt: 'Tiêu đề'}); tool = 'select'; commit(); editShape(s.id, true); }
 function movePt(p, op, dx, dy) { if (p.n) return; p.x = op.x + dx; p.y = op.y + dy; }
 function moveShape(s, o, dx, dy) {
   if (!s) return;
@@ -1154,7 +1279,6 @@ function dragHandle(s, o, h, w) {
   else if (h === 'ha' || h === 'hb') { const p = snapPt(w.x, w.y, true, s.id); s[h === 'ha' ? 'a' : 'b'] = p.att ? Object.assign({x: p.x, y: p.y}, p.att) : {x: p.x, y: p.y}; }
   else if (h === 'hm') { const b = shapeBoxes(map, L, {})[s.id], c = arrowCtl(b.A, b.B, 0); s.bend = (w.x - c.mx) * c.nx + (w.y - c.my) * c.ny; }
 }
-void lastDown;
 
 /* ================= Bảng trượt chung ================= */
 let shOn = null;
@@ -1177,40 +1301,25 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; 
 
 /* ================= Các bảng cho ô ================= */
 function openColor() {
-  const f = find(sel); if (!f) return;
-  const draw = () => sheet('Màu nhánh', `<div class="sw"><button class="def${!f.n.color ? ' on' : ''}" data-a="c:" aria-label="Màu mặc định"></button>${PAL.concat(['#16181c', '#8b8d98']).map(c => `<button style="background:${c}" data-a="c:${c}" class="${f.n.color === c ? 'on' : ''}" aria-label="Màu ${c}"></button>`).join('')}</div><p class="hint">Các ý con dùng chung màu với nhánh, trừ khi bạn đặt màu riêng.</p>`, a => {
-    snap(); const c = a.slice(2); if (c) f.n.color = c; else delete f.n.color; commit(); closeSheet();
+  const fs = selNodes().length ? selNodes() : [find(sel)].filter(Boolean); if (!fs.length) return;
+  const f = fs[0], many = fs.length > 1;
+  sheet(many ? `Màu nhánh cho ${fs.length} ô` : 'Màu nhánh', `<div class="sw"><button class="def${!many && !f.n.color ? ' on' : ''}" data-a="c:" aria-label="Màu mặc định"></button>${PAL.concat(['#16181c', '#8b8d98']).map(c => `<button style="background:${c}" data-a="c:${c}" class="${!many && f.n.color === c ? 'on' : ''}" aria-label="Màu ${c}"></button>`).join('')}</div><p class="hint">Các ý con dùng chung màu với nhánh, trừ khi bạn đặt màu riêng.</p>`, a => {
+    snap(); const c = a.slice(2); fs.forEach(q => { if (c) q.n.color = c; else delete q.n.color; }); commit(); closeSheet();
   });
-  draw();
 }
 function opt(key, list, cur) { return `<div class="opts">${list.map(([v, l]) => `<button data-a="${key}:${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`; }
-function openStyle() {
-  const f = find(sel); if (!f) return;
-  const draw = () => {
-    const s = f.n.st || {};
-    sheet('Kiểu ô', `<h3>Hình dạng</h3>${opt('sh', [['round', 'Bo góc'], ['pill', 'Viên thuốc'], ['rect', 'Vuông'], ['line', 'Gạch chân']], s.sh || 'round')}
-      <h3>Nền</h3>${opt('f', [['', 'Mặc định'], ['solid', 'Đậm'], ['soft', 'Nhạt'], ['white', 'Trắng'], ['none', 'Không nền']], s.f || '')}
-      <h3>Viền</h3>${opt('bd', [['', 'Mặc định'], ['none', 'Không'], ['thin', 'Mảnh'], ['thick', 'Dày']], s.bd || '')}
-      <h3>Chữ</h3>${opt('z', [['s', 'Nhỏ'], ['', 'Vừa'], ['l', 'Lớn']], s.z || '')}<div style="height:8px"></div>${opt('b', [['1', 'Chữ đậm']], s.b ? '1' : '')}
-      <h3>Đổ bóng</h3>${opt('shd', [['', 'Không'], ['1', 'Có']], s.shd ? '1' : '')}
-      <div class="btns"><button class="b" data-a="reset">Đặt lại mặc định</button><button class="b pri" data-close>Xong</button></div>`, a => {
-      snap();
-      if (a === 'reset') delete f.n.st;
-      else { const [k, v] = a.split(':'); const st = f.n.st || (f.n.st = {}); if (k === 'b') st.b = !st.b; else if (v) st[k] = k === 'shd' ? true : v; else delete st[k]; if (!st.b) delete st.b; if (!Object.keys(st).length) delete f.n.st; }
-      commit(); draw();
-    });
-  };
-  draw();
-}
 function openIcons() {
-  const f = find(sel); if (!f) return;
+  const fs = selNodes().length ? selNodes() : [find(sel)].filter(Boolean); if (!fs.length) return;
   const draw = () => {
-    const on = new Set(f.n.icons || []);
-    sheet('Biểu tượng', ICON_GROUPS.map(([gname, ids]) => `<h3>${gname}</h3><div class="icg">${ids.map(id => `<button data-a="i:${id}" class="${on.has(id) ? 'on' : ''}" aria-label="${ICONS[id].n}" title="${ICONS[id].n}">${iconSVG(id, 28)}</button>`).join('')}</div>`).join('') +
-      `<div class="btns"><button class="b" data-a="clear"${on.size ? '' : ' disabled'}>Gỡ hết</button><button class="b pri" data-close>Xong</button></div><p class="hint">Chạm để gắn, chạm lần nữa để gỡ. Một ô gắn được nhiều biểu tượng.</p>`, a => {
+    const has = id => fs.every(q => (q.n.icons || []).includes(id)), any = fs.some(q => q.n.icons && q.n.icons.length);
+    sheet(fs.length > 1 ? `Biểu tượng cho ${fs.length} ô` : 'Biểu tượng', ICON_GROUPS.map(([gname, ids]) => `<h3>${gname}</h3><div class="icg">${ids.map(id => `<button data-a="i:${id}" class="${has(id) ? 'on' : ''}" aria-label="${ICONS[id].n}" title="${ICONS[id].n}">${iconSVG(id, 28)}</button>`).join('')}</div>`).join('') +
+      `<div class="btns"><button class="b" data-a="clear"${any ? '' : ' disabled'}>Gỡ hết</button><button class="b pri" data-close>Xong</button></div><p class="hint">Chạm để gắn, chạm lần nữa để gỡ. Một ô gắn được nhiều biểu tượng.</p>`, a => {
       snap();
-      if (a === 'clear') delete f.n.icons;
-      else { const id = a.slice(2), arr = f.n.icons || (f.n.icons = []), i = arr.indexOf(id); if (i >= 0) arr.splice(i, 1); else { if (arr.length >= 6) arr.shift(); arr.push(id); } if (!arr.length) delete f.n.icons; }
+      if (a === 'clear') fs.forEach(q => { delete q.n.icons; });
+      else {
+        const id = a.slice(2), on = has(id);
+        fs.forEach(q => { const arr = q.n.icons || (q.n.icons = []), i = arr.indexOf(id); if (on) { if (i >= 0) arr.splice(i, 1); } else if (i < 0) { if (arr.length >= 6) arr.shift(); arr.push(id); } if (!arr.length) delete q.n.icons; });
+      }
       commit(); draw();
     });
   };
@@ -1322,72 +1431,367 @@ function openMore() {
   });
 }
 
-/* ================= Bảng định dạng hình vẽ ================= */
-function openFormat() {
-  const s = shapeById(ssel); if (!s) return;
-  const draw = () => {
-    const st = sst(s), t = s.t, box = t === 'rect' || t === 'ell' || t === 'poly', txt = t === 'text' || t === 'call';
-    const sw = (key, list, cur, none) => `<div class="sw">${none ? `<button class="none${!cur ? ' on' : ''}" data-a="${key}:" aria-label="Không"></button>` : ''}${list.map(c => `<button style="background:${c}" class="${cur === c ? 'on' : ''}" data-a="${key}:${c}" aria-label="${c}"></button>`).join('')}</div>`;
-    let h = '';
-    if (t !== 'text') h += `<h3>Kiểu nét</h3>${opt('dash', [['solid', 'Liền'], ['dash', 'Gạch'], ['dot', 'Chấm'], ...(t === 'arrow' ? [] : [['none', 'Không nét']])], st.dash)}<h3>Độ dày nét</h3>${opt('w', [[1, '1'], [1.5, '1,5'], [2, '2'], [3, '3'], [5, '5'], [8, '8']], st.w)}<h3>Màu nét</h3>${sw('c', [...PAL, '#16181c', '#3b3b3b', '#8b8d98'], st.c)}`;
-    if (t === 'arrow') h += `<h3>Đầu mũi tên</h3>${opt('head', [['end', 'Một đầu'], ['both', 'Hai đầu'], ['none', 'Không']], st.head)}`;
-    if (box) h += `<h3>Nền</h3>${sw('fill', PAL, st.fill, true)}`;
-    if (txt) h += `<h3>Nền</h3>${sw('fill', SOFT, st.fill, t === 'text')}`;
-    if (t === 'rect' || t === 'poly' || t === 'call' || t === 'text') h += `<h3>Bo góc</h3>${opt('r', [[0, 'Vuông'], [6, 'Ít'], [12, 'Vừa'], [20, 'Nhiều'], [32, 'Rất tròn']], st.r)}`;
-    if (t !== 'arrow') h += `<h3>Đổ bóng</h3>${opt('shd', [[0, 'Không'], [1, 'Có']], st.shd ? 1 : 0)}`;
-    if (t === 'call') h += `<h3>Gốc đuôi</h3>${opt('tw', [[10, 'Hẹp'], [18, 'Vừa'], [30, 'Rộng']], st.tw)}`;
-    if (txt) h += `<h3>Chữ</h3>${opt('ts', [[14, '14'], [18, '18'], [22, '22'], [28, '28'], [36, '36'], [48, '48'], [64, '64']], st.ts)}<div style="height:8px"></div>${opt('tf', [['tb', 'Đậm'], ['ti', 'Nghiêng'], ['tg', 'Viền sáng']], '')}<div style="height:8px"></div>${opt('ta', [['left', 'Căn trái'], ['center', 'Căn giữa'], ['right', 'Căn phải']], st.ta)}<h3>Màu chữ</h3>${sw('tc', ['#16181c', '#ffffff', ...PAL], st.tc)}`;
-    if (s.wrap && s.wrap.ids && s.wrap.ids.length) h += `<p class="hint">Khung đang bám theo ${s.wrap.ids.length} ô. Kéo hoặc đổi cỡ khung để bỏ bám.</p>`;
-    h += '<div class="btns"><button class="b pri" data-close>Xong</button></div>';
-    sheet('Định dạng ' + SNAME[t].toLowerCase(), h, a => {
-      const [k, v] = a.split(':'); snap(); const o = s.st || (s.st = {});
-      if (k === 'tf') o[v] = !st[v];
-      else if (['w', 'r', 'ts', 'tw'].includes(k)) o[k] = +v;
-      else if (k === 'shd') o.shd = v === '1';
-      else o[k] = v === '' ? null : v;
-      if (k === 'fill' && t === 'text' && v && !st.c) o.c = null;
-      commit(); draw();
-    });
-    // đánh dấu các nút bật/tắt
-    $$('[data-a^="tf:"]').forEach(b => b.classList.toggle('on', !!st[b.dataset.a.slice(3)]));
-  };
-  draw();
+/* ================= Bảng định dạng sát lề phải ================= */
+const C12 = [...PAL, '#16181c', '#5b5e66', '#8b8d98', '#ffffff'];
+const FS = [12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 64];
+const fpEl = $('#fp'), fpB = $('#fpB');
+let fpOn = null, fpLast = '';
+const SPRE = {
+  box: [['Tím gạch', {c: '#6e56cf', dash: 'dash', w: 2, fill: null, shd: false}], ['Nền vàng', {c: '#e2a100', dash: 'solid', w: 1.5, fill: '#e2a100', fa: .2, shd: false}], ['Đỏ dày', {c: '#e5484d', dash: 'solid', w: 4, fill: null, shd: false}],
+    ['Nền xanh', {c: '#0090ff', dash: 'solid', w: 2, fill: '#0090ff', fa: .16, shd: false}], ['Xám chấm', {c: '#8b8d98', dash: 'dot', w: 2.5, fill: null, shd: false}], ['Đen bóng', {c: '#16181c', dash: 'solid', w: 2, fill: '#ffffff', fa: 1, shd: true}]],
+  arrow: [['Tím gạch', {c: '#6e56cf', dash: 'dash', w: 2, head: 'end'}], ['Đỏ đậm', {c: '#e5484d', dash: 'solid', w: 3.5, head: 'end'}], ['Xám chấm', {c: '#8b8d98', dash: 'dot', w: 2.5, head: 'end'}],
+    ['Đen 2 đầu', {c: '#16181c', dash: 'solid', w: 2, head: 'both'}], ['Xanh liền', {c: '#0090ff', dash: 'solid', w: 2.5, head: 'end'}], ['Xanh lá', {c: '#30a46c', dash: 'dash', w: 2, head: 'end'}]],
+  text: [['Tiêu đề đỏ', {tc: '#e5484d', ts: 36, tb: true, ti: false, tg: true, fill: null}], ['Tiêu đề đen', {tc: '#16181c', ts: 32, tb: true, ti: false, tg: false, fill: null}], ['Nền vàng', {tc: '#16181c', ts: 22, tb: true, tg: false, fill: '#fff1c7', c: null, shd: false}],
+    ['Xanh nghiêng', {tc: '#0090ff', ts: 24, tb: false, ti: true, tg: false, fill: null}], ['Chữ nhỏ', {tc: '#5b5e66', ts: 16, tb: false, ti: false, tg: false, fill: null}], ['Nhãn tím', {tc: '#ffffff', ts: 18, tb: true, tg: false, fill: '#6e56cf', shd: true}]],
+  call: [['Be đỏ', {c: '#3b3b3b', fill: '#f6ead6', fa: 1, tc: '#e5484d', tg: true, shd: true, dash: 'solid'}], ['Vàng đen', {c: '#e2a100', fill: '#fff1c7', fa: 1, tc: '#16181c', tg: false, shd: true, dash: 'solid'}], ['Xanh nhạt', {c: '#0090ff', fill: '#dcecff', fa: 1, tc: '#16181c', tg: false, shd: false, dash: 'solid'}],
+    ['Trắng viền đỏ', {c: '#e5484d', fill: '#ffffff', fa: 1, tc: '#e5484d', tg: false, shd: false, dash: 'solid', w: 2}], ['Tím đậm', {c: '#6e56cf', fill: '#6e56cf', fa: 1, tc: '#ffffff', tg: false, shd: true, dash: 'solid'}], ['Không viền', {c: '#16181c', fill: '#ffffff', fa: 1, tc: '#16181c', tg: false, shd: true, dash: 'none'}]]
+};
+const NPRE = [['Nổi bật đỏ', {f: 'solid', fc: '#e5484d', b: true, shd: true}], ['Ghi chú vàng', {f: 'solid', fc: '#fff1c7', tc: '#16181c', bs: 'solid', bc: '#e2a100'}], ['Viền đứt', {f: 'white', bs: 'dash', bw: 1.6}],
+  ['Chữ thường', {f: 'none', bs: 'none'}], ['Đậm đen', {f: 'solid', fc: '#16181c', b: true}], ['Viên xanh', {sh: 'pill', f: 'soft', fc: '#0090ff', bs: 'solid', bc: '#0090ff'}]];
+const svgI = (inner, w = 40, h = 22) => `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${inner}</svg>`;
+const dashI = d => d === 'none' ? svgI('<path d="M8 11h24" style="stroke:#c6c8cf;stroke-width:2"/><path d="M14 5l12 12" style="stroke:#e5484d;stroke-width:2"/>') : svgI(`<path d="M5 11h30" style="stroke:currentColor;stroke-width:2.6;${d === 'dash' ? 'stroke-dasharray:7 4' : d === 'dot' ? 'stroke-dasharray:.1 5;stroke-linecap:round;stroke-width:3' : ''}"/>`);
+const wI = w => svgI(`<path d="M5 11h30" style="stroke:currentColor;stroke-width:${Math.min(w, 9)};stroke-linecap:round"/>`);
+const rI = r => svgI(`<path d="M8 19V${5 + Math.min(r, 12) * .7}${r ? `Q8 5 ${8 + Math.min(r, 12) * .7} 5` : 'V5'}H32" style="fill:none;stroke:currentColor;stroke-width:2.4"/>`);
+const headI = h => svgI(`<path d="M6 11h28" style="stroke:currentColor;stroke-width:2.2"/>${h !== 'none' ? '<path d="M28 6l6 5-6 5" style="fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round"/>' : ''}${h === 'both' ? '<path d="M12 6l-6 5 6 5" style="fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round"/>' : ''}`);
+const alI = a => svgI(`<path d="${a === 'left' ? 'M8 6h24M8 11h16M8 16h20' : a === 'right' ? 'M8 6h24M16 11h16M12 16h20' : 'M8 6h24M12 11h16M10 16h20'}" style="stroke:currentColor;stroke-width:2.2;stroke-linecap:round"/>`);
+const shI = s => svgI(s === 'pill' ? '<rect x="5" y="5" width="30" height="12" rx="6" style="fill:none;stroke:currentColor;stroke-width:2"/>' : s === 'rect' ? '<rect x="5" y="5" width="30" height="12" style="fill:none;stroke:currentColor;stroke-width:2"/>' : s === 'line' ? '<path d="M5 17h30" style="stroke:currentColor;stroke-width:2.4"/><path d="M9 11h22" style="stroke:#c6c8cf;stroke-width:2"/>' : '<rect x="5" y="5" width="30" height="12" rx="3.5" style="fill:none;stroke:currentColor;stroke-width:2"/>');
+const vb = (k, v, inner, on, lab) => `<button class="vb${on ? ' on' : ''}" data-f="${k}:${v}" title="${lab || ''}" aria-label="${lab || v}">${inner}</button>`;
+const swRow = (k, cur, list, opts = {}) => `<div class="fsw">${opts.auto ? `<button class="auto${!cur ? ' on' : ''}" data-f="${k}:" title="${opts.auto}" aria-label="${opts.auto}">${opts.autoTxt || 'Tự'}</button>` : ''}${opts.none ? `<button class="none${!cur ? ' on' : ''}" data-f="${k}:" aria-label="Không màu"></button>` : ''}${list.map(c => `<button style="background:${opts.tint ? `color-mix(in srgb,${c} ${opts.tint}%,#fff)` : c}" class="${cur === c ? 'on' : ''}" data-f="${k}:${c}" aria-label="Màu ${c}"></button>`).join('')}</div>`;
+const sec = (t, h) => `<div class="fsec"><h4>${t}</h4>${h}</div>`;
+const tabs = (list, cur) => `<div class="ftab">${list.map(([k, l]) => `<button data-t="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+const tog = (k, on, lab) => `<button class="tg${on ? ' on' : ''}" data-f="${k}:${on ? '' : '1'}" role="switch" aria-checked="${!!on}"><i></i>${lab}</button>`;
+
+function fpTargets() {
+  const sh = selShapes(), ns = selNodes();
+  if (fpOn && fpOn.kind === 'shape' && sh.length) return {kind: 'shape', list: sh};
+  if (fpOn && fpOn.kind === 'node' && ns.length && !sh.length) return {kind: 'node', list: ns};
+  if (sh.length) return {kind: 'shape', list: sh};
+  if (ns.length) return {kind: 'node', list: ns};
+  return null;
 }
-const $$ = s => [...document.querySelectorAll(s)];
+function openFP(kind) {
+  if (view !== 'map') return;
+  fpOn = {kind, tab: (fpOn && fpOn.kind === kind && fpOn.tab) || null};
+  fpLast = ''; fpEl.hidden = false; document.body.classList.add('fpo'); fpSync(); keepVisible();
+}
+function closeFP() { if (!fpOn) return; fpOn = null; fpEl.hidden = true; document.body.classList.remove('fpo'); fpB.innerHTML = ''; fpLast = ''; }
+function keepVisible() {
+  if (!fpOn) return;
+  const W = main.clientWidth, pw = fpEl.offsetWidth, room = W - pw - 16;
+  let b = null;
+  const t = fpTargets(); if (!t) return;
+  if (t.kind === 'node') for (const f of t.list) { const o = L.get(f.n.id); if (o) b = uni(b, {x: o.x, y: o.y, w: o.w, h: o.h}); }
+  else { const sb = shapeBoxes(map, L, {}); for (const s of t.list) if (sb[s.id]) b = uni(b, sb[s.id]); }
+  if (!b) return;
+  const x0 = vw.x + b.x * vw.k, x1 = vw.x + (b.x + b.w) * vw.k;
+  if (x1 > room) { const want = Math.max(16, (room - (x1 - x0)) / 2); vw.x += Math.max(want - x0, room - 12 - x1); apply(); }
+}
+const uni = (a, b) => !a ? {...b} : {x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.max(a.x + a.w, b.x + b.w) - Math.min(a.x, b.x), h: Math.max(a.y + a.h, b.y + b.h) - Math.min(a.y, b.y)};
+function fpSync() {
+  if (!fpOn) return;
+  const t = fpTargets();
+  if (!t || view !== 'map') return closeFP();
+  fpOn.kind = t.kind;
+  const html = t.kind === 'shape' ? shapePanel(t.list) : nodePanel(t.list);
+  if (html !== fpLast) { const sc = fpB.querySelector('.fbody')?.scrollTop || 0; fpB.innerHTML = html; fpLast = html; const fb = fpB.querySelector('.fbody'); if (fb) fb.scrollTop = sc; }
+}
+function previewSVG(items, pad = 14) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const it of items) {
+    if (it.t === 'p') for (const a of it.c) for (let i = 1; i + 1 < a.length; i += 2) { x0 = Math.min(x0, a[i]); x1 = Math.max(x1, a[i]); y0 = Math.min(y0, a[i + 1]); y1 = Math.max(y1, a[i + 1]); }
+    else if (it.t === 't') { const w = it.s.length * it.z * .3; x0 = Math.min(x0, it.x - w); x1 = Math.max(x1, it.x + w); y0 = Math.min(y0, it.y - it.z); y1 = Math.max(y1, it.y + it.z * .3); }
+    else if (it.t === 'i') { x0 = Math.min(x0, it.x); y0 = Math.min(y0, it.y); x1 = Math.max(x1, it.x + it.w); y1 = Math.max(y1, it.y + it.h); }
+  }
+  if (x0 > x1) return '';
+  return `<svg class="pv" viewBox="${x0 - pad} ${y0 - pad} ${x1 - x0 + pad * 2} ${y1 - y0 + pad * 2}" preserveAspectRatio="xMidYMid meet">${items.filter(it => !it.ui).map(itemSVG).join('')}</svg>`;
+}
+function fpHead(title, pv, pre) {
+  return `<div class="fph"><b>${esc(title)}</b><button class="ib" data-f="close" aria-label="Đóng bảng định dạng"><svg class="i" viewBox="0 0 24 24">${IC.close}</svg></button></div>
+    <div class="fbody"><div class="pvb">${pv}</div><div class="fpre">${pre}</div>`;
+}
+function shapePanel(list) {
+  const s = list[0], st = sst(s), t = s.t, box = isBox(s), txt = t === 'text' || t === 'call';
+  const tl = t === 'arrow' ? [['v', 'Nét']] : t === 'text' ? [['c', 'Chữ'], ['n', 'Nền'], ['v', 'Viền']] : txt ? [['c', 'Chữ'], ['v', 'Viền'], ['n', 'Nền']] : [['v', 'Viền'], ['n', 'Nền']];
+  const tab = tl.some(x => x[0] === fpOn.tab) ? fpOn.tab : tl[0][0];
+  const items = []; shapeLayer({shapes: [s]}, L, isBox(s) ? 'under' : 'over', it => items.push(it), {}, shapeBoxes({shapes: [s]}, L, {}));
+  const pk = t === 'arrow' ? 'arrow' : box ? 'box' : t;
+  const pre = SPRE[pk].map(([nm, p], i) => {
+    const q = Object.assign({}, s, {st: Object.assign({}, st, p)}), its = [];
+    const b = box ? {x: 0, y: 0, w: 64, h: 40} : null;
+    let mini = q;
+    if (box) mini = {id: 'pv', t: 'rect', x: 0, y: 0, w: 64, h: 40, st: Object.assign({}, st, p, {r: 8})};
+    else if (t === 'arrow') mini = {id: 'pv', t: 'arrow', a: {x: 0, y: 30}, b: {x: 64, y: 6}, bend: -8, st: Object.assign({}, st, p)};
+    else mini = {id: 'pv', t, x: 0, y: 0, w: 120, txt: t === 'call' ? 'Ghi chú' : 'Chữ', tip: {x: -20, y: 60}, st: Object.assign({}, st, p)};
+    void b; shapeLayer({shapes: [mini]}, L, box ? 'under' : 'over', it => its.push(it), {}, shapeBoxes({shapes: [mini]}, L, {}));
+    return `<button data-f="pre:${i}" title="${nm}" aria-label="Kiểu ${nm}">${previewSVG(its, 6)}<span>${nm}</span></button>`;
+  }).join('');
+  let h = fpHead(list.length > 1 ? `Định dạng ${list.length} hình` : 'Định dạng ' + SNAME[t].toLowerCase(), previewSVG(items), pre) + tabs(tl, tab);
+  if (tab === 'v') {
+    h += sec('Kiểu nét', `<div class="vrow">${(t === 'arrow' ? ['solid', 'dash', 'dot'] : ['solid', 'dash', 'dot', 'none']).map(d => vb('dash', d, dashI(d), (t === 'text' && !st.c ? 'none' : st.dash) === d, {solid: 'Liền', dash: 'Gạch', dot: 'Chấm', none: 'Không nét'}[d])).join('')}</div>`);
+    h += sec('Độ dày', `<div class="vrow">${[1, 1.5, 2, 3, 5, 8].map(w => vb('w', w, wI(w), st.w === w, 'Dày ' + w)).join('')}</div>`);
+    h += sec('Màu nét', swRow('c', st.c, C12));
+    if (t === 'arrow') h += sec('Đầu mũi tên', `<div class="vrow">${['end', 'both', 'none'].map(x => vb('head', x, headI(x), st.head === x, {end: 'Một đầu', both: 'Hai đầu', none: 'Không đầu'}[x])).join('')}</div>`);
+    if (t !== 'ell' && t !== 'arrow') h += sec('Bo góc', `<div class="vrow">${[0, 6, 12, 20, 32].map(r => vb('r', r, rI(r), st.r === r, 'Bo ' + r)).join('')}</div>`);
+    if (t === 'call') h += sec('Gốc đuôi', `<div class="vrow">${[[10, 'Hẹp'], [18, 'Vừa'], [30, 'Rộng']].map(([v, l]) => vb('tw', v, `<span class="tx">${l}</span>`, st.tw === v, l)).join('')}</div>`);
+  }
+  if (tab === 'n') {
+    h += sec('Màu nền', swRow('fill', st.fill, C12, {none: 1, tint: box ? 35 : 0}));
+    if (st.fill) { const fa = st.fa ?? (box ? .16 : 1); h += sec('Độ đậm nền', `<div class="seg3">${[[.14, 'Nhạt'], [.35, 'Vừa'], [1, 'Đậm']].map(([v, l]) => `<button data-f="fa:${v}" class="${Math.abs(fa - v) < .05 || (v === .14 && fa < .25) ? 'on' : ''}">${l}</button>`).join('')}</div>`); }
+    if (t !== 'arrow') h += sec('Hiệu ứng', tog('shd', st.shd, 'Đổ bóng'));
+  }
+  if (tab === 'c') {
+    h += sec('Kiểu chữ', `<div class="vrow">${vb('tb', st.tb ? '' : 1, '<b class="tx">B</b>', st.tb, 'Chữ đậm')}${vb('ti', st.ti ? '' : 1, '<i class="tx" style="font-family:Georgia,serif">I</i>', st.ti, 'Chữ nghiêng')}${vb('tg', st.tg ? '' : 1, '<span class="tx glow">A</span>', st.tg, 'Viền sáng quanh chữ')}</div>`);
+    h += sec('Căn lề', `<div class="vrow">${['left', 'center', 'right'].map(a => vb('ta', a, alI(a), st.ta === a, {left: 'Căn trái', center: 'Căn giữa', right: 'Căn phải'}[a])).join('')}</div>`);
+    h += sec('Cỡ chữ', `<div class="szr"><button data-f="ts:-">A−</button><span>${st.ts}</span><button data-f="ts:+">A+</button></div>`);
+    h += sec('Màu chữ', swRow('tc', st.tc, C12));
+  }
+  if (list.length === 1 && s.wrap && s.wrap.ids && s.wrap.ids.length) h += `<p class="fhint">Khung đang bám theo ${s.wrap.ids.length} ô.</p>`;
+  h += `</div><div class="ffoot"><button class="b" data-f="reset">Đặt lại mặc định</button></div>`;
+  return h;
+}
+function nodePanel(list) {
+  const f = list[0], o = L.get(f.n.id); if (!o) return '';
+  const s = f.n.st || {}, lk = look(o);
+  const tab = ['c', 'n', 'v'].includes(fpOn.tab) ? fpOn.tab : 'c';
+  const items = []; nodeItems(o, it => items.push(it), {check: map.check});
+  const pre = NPRE.map(([nm, p], i) => {
+    const its = [], q = Object.assign({}, o, {n: Object.assign({}, f.n, {st: p, icons: [], img: null, note: null, link: null, files: null, children: [], text: nm})});
+    q.st = stOf(q.n, o.d, map.layout); Object.assign(q, metrics(q, false)); q.x = 0; q.y = 0; q.tx = q.st.px; q.ty = q.st.py;
+    try { nodeItems(q, it => its.push(it), {}); } catch (x) { return ''; }
+    return `<button data-f="npre:${i}" title="${nm}" aria-label="Kiểu ${nm}">${previewSVG(its, 6)}<span>${nm}</span></button>`;
+  }).join('');
+  let h = fpHead(list.length > 1 ? `Định dạng ${list.length} ô` : 'Định dạng ô', previewSVG(items), pre) + tabs([['c', 'Chữ'], ['n', 'Nền'], ['v', 'Viền & hình ô']], tab);
+  if (tab === 'c') {
+    h += sec('Cỡ chữ', `<div class="szr"><button data-f="fs:-">A−</button><span>${o.st.s}</span><button data-f="fs:+">A+</button></div>`);
+    h += sec('Kiểu chữ', `<div class="vrow">${vb('b', s.b ? '' : 1, '<b class="tx">B</b>', s.b, 'Chữ đậm')}${vb('i', s.i ? '' : 1, '<i class="tx" style="font-family:Georgia,serif">I</i>', s.i, 'Chữ nghiêng')}${vb('u', s.u ? '' : 1, '<u class="tx">U</u>', s.u, 'Gạch chân')}</div>`);
+    h += sec('Căn lề', `<div class="vrow">${['left', 'center', 'right'].map(a => vb('ta', a, alI(a), (s.ta || 'center') === a, {left: 'Căn trái', center: 'Căn giữa', right: 'Căn phải'}[a])).join('')}</div>`);
+    h += sec('Màu chữ', swRow('tc', s.tc, C12, {auto: 'Tự động theo nền'}));
+  }
+  if (tab === 'n') {
+    h += sec('Kiểu nền', `<div class="seg3 s5">${[['', 'Theo nhánh'], ['solid', 'Đậm'], ['soft', 'Nhạt'], ['white', 'Trắng'], ['none', 'Không']].map(([v, l]) => `<button data-f="f:${v}" class="${(s.f || '') === v ? 'on' : ''}">${l}</button>`).join('')}</div>`);
+    h += sec('Màu nền', swRow('fc', s.fc, C12, {auto: 'Theo màu nhánh', autoTxt: 'Nhánh'}));
+    h += sec('Hiệu ứng', tog('shd', s.shd, 'Đổ bóng'));
+  }
+  if (tab === 'v') {
+    const bs = s.bs || (lk.stroke ? 'solid' : 'none');
+    h += sec('Kiểu viền', `<div class="vrow">${['solid', 'dash', 'dot', 'none'].map(d => vb('bs', d, dashI(d), bs === d, {solid: 'Liền', dash: 'Gạch', dot: 'Chấm', none: 'Không viền'}[d])).join('')}</div>`);
+    h += sec('Độ dày viền', `<div class="vrow">${[1, 1.6, 2.5, 3.5, 5].map(w => vb('bw', w, wI(w), (lk.sw || 0) === w, 'Dày ' + w)).join('')}</div>`);
+    h += sec('Màu viền', swRow('bc', s.bc, C12, {auto: 'Theo màu nhánh', autoTxt: 'Nhánh'}));
+    h += sec('Hình ô', `<div class="vrow">${[['round', 'Bo góc'], ['pill', 'Viên thuốc'], ['rect', 'Vuông'], ['line', 'Gạch chân']].map(([v, l]) => vb('sh', v, shI(v), (s.sh || 'round') === v, l)).join('')}</div>`);
+  }
+  h += `</div><div class="ffoot"><button class="b" data-f="ndef">Dùng kiểu này cho ý mới</button><button class="b" data-f="reset">Đặt lại mặc định</button>${store.ndef ? '<button class="b" data-f="ndefx">Bỏ kiểu cho ý mới</button>' : ''}</div>`;
+  return h;
+}
+fpEl.addEventListener('click', e => {
+  const tb = e.target.closest('[data-t]'); if (tb) { fpOn.tab = tb.dataset.t; fpLast = ''; fpSync(); return; }
+  const a = e.target.closest('[data-f]')?.dataset.f; if (!a || ro) return;
+  if (a === 'close') return closeFP();
+  const t = fpTargets(); if (!t) return closeFP();
+  const i = a.indexOf(':'), k = i < 0 ? a : a.slice(0, i), v = i < 0 ? '' : a.slice(i + 1);
+  if (t.kind === 'shape') {
+    snap();
+    for (const s of t.list) {
+      if (k === 'reset') { delete s.st; if (store.sdef) delete store.sdef[s.t]; continue; }
+      const st = sst(s), o = s.st || (s.st = {});
+      if (k === 'pre') { const pk = s.t === 'arrow' ? 'arrow' : isBox(s) ? 'box' : s.t; const p = SPRE[pk][+v]; if (p && pk === (t.list[0].t === 'arrow' ? 'arrow' : isBox(t.list[0]) ? 'box' : t.list[0].t)) Object.assign(o, deep(p[1])); }
+      else if (k === 'ts') { const j = FS.findIndex(x => x >= st.ts); o.ts = v === '+' ? FS[Math.min(FS.length - 1, (FS[j] === st.ts ? j : j - 1) + 1)] : FS[Math.max(0, (j < 0 ? FS.length : j) - 1)]; }
+      else if (['w', 'r', 'tw', 'fa'].includes(k)) o[k] = +v;
+      else if (['shd', 'tb', 'ti', 'tg'].includes(k)) o[k] = !!v;
+      else if (k === 'dash' && s.t === 'text') { if (v === 'none') o.c = null; else { o.dash = v; if (!st.c) o.c = '#16181c'; } }
+      else if (k === 'c' && s.t === 'text') { o.c = v || null; if (st.dash === 'none') o.dash = 'solid'; }
+      else if (k === 'fill') { o.fill = v || null; }
+      else if (k) o[k] = v === '' ? null : v;
+      (store.sdef || (store.sdef = {}))[s.t] = deep(s.st);
+    }
+    commit(); return;
+  }
+  // ô sơ đồ
+  if (k === 'ndef') { const st = t.list[0].n.st; if (st) { store.ndef = deep(st); saveLocal(); toast('Ý mới sẽ dùng kiểu này'); } else { delete store.ndef; saveLocal(); toast('Ý mới dùng kiểu mặc định'); } fpLast = ''; fpSync(); return; }
+  if (k === 'ndefx') { delete store.ndef; saveLocal(); toast('Ý mới dùng kiểu mặc định'); fpLast = ''; fpSync(); return; }
+  snap();
+  for (const f of t.list) {
+    if (k === 'reset') { delete f.n.st; continue; }
+    const st = f.n.st || (f.n.st = {}), o = L.get(f.n.id);
+    if (k === 'npre') { const p = NPRE[+v]; if (p) { for (const q of ['f', 'fc', 'bs', 'bc', 'bw', 'bd', 'sh', 'tc', 'b', 'shd']) delete st[q]; Object.assign(st, deep(p[1])); } }
+    else if (k === 'fs') { const cur = o ? o.st.s : 15, j = FS.findIndex(x => x >= cur); st.fs = v === '+' ? FS[Math.min(FS.length - 1, (FS[j] === cur ? j : j - 1) + 1)] : FS[Math.max(0, (j < 0 ? FS.length : j) - 1)]; delete st.z; }
+    else if (k === 'bw') { st.bw = +v; delete st.bd; if (!st.bs || st.bs === 'none') st.bs = 'solid'; }
+    else if (k === 'bs') { st.bs = v; delete st.bd; }
+    else if (['b', 'i', 'u', 'shd'].includes(k)) { if (v) st[k] = true; else delete st[k]; }
+    else if (v === '' || (k === 'ta' && v === 'center') || (k === 'sh' && v === 'round')) delete st[k];
+    else st[k] = v;
+    if (!Object.keys(st).length) delete f.n.st;
+  }
+  commit();
+});
+$('#fp').addEventListener('pointerdown', e => e.stopPropagation());
+
+/* ================= Chọn nhiều: thao tác nhóm ================= */
+function delSelected() {
+  const ns = selNodes(), sh = new Set(selShapes().map(s => s.id));
+  if (!ns.length && !sh.size) return;
+  snap();
+  for (const f0 of ns) {
+    const f = find(f0.n.id); if (!f || !f.p) continue;
+    if (f.s) { f.p.sums = f.p.sums.filter(x => x !== f.s); continue; }
+    f.p.children.splice(f.p.children.indexOf(f.n), 1);
+    if (f.p.sums) f.p.sums = f.p.sums.filter(s => f.p.children.some(c => c.id === s.a) && f.p.children.some(c => c.id === s.b));
+  }
+  map.shapes = map.shapes.filter(s => !sh.has(s.id));
+  clearMulti(); multiOn = false; ssel = null; sel = map.root.id; commit(); toast('Đã xóa. Bấm hoàn tác nếu cần.');
+}
+function dupShapes(list) {
+  const out = [];
+  snap();
+  for (const s of list) {
+    const c = deep(s); c.id = rid(); delete c.wrap;
+    ['x', 'y'].forEach(q => { if (c[q] != null) c[q] += 24; });
+    if (c.pts) c.pts = c.pts.map(p => ({x: p.x + 24, y: p.y + 24}));
+    for (const q of ['a', 'b', 'tip']) if (c[q] && !c[q].n) { c[q].x += 24; c[q].y += 24; }
+    map.shapes.push(c); out.push(c.id);
+  }
+  clearMulti();
+  if (out.length > 1) out.forEach(id => msel.s.add(id)); else ssel = out[0];
+  commit();
+}
+function doBrace() {
+  const ns = selNodes();
+  if (ns.length <= 1) return openBrace();
+  if (ns.some(f => !f.p)) return toast('Ý trung tâm không đặt ngoặc được');
+  if (ns.some(f => f.s)) return toast('Không ngoặc được ô tổng kết');
+  const p = ns[0].p;
+  if (ns.some(f => f.p !== p)) return toast('Chỉ ngoặc được các ý cùng một nhánh cha');
+  const idx = ns.map(f => p.children.indexOf(f.n)), a = Math.min(...idx), b = Math.max(...idx);
+  if (p === map.root && map.layout === 'balanced' && new Set(p.children.slice(a, b + 1).map(c => c.side || 'R')).size > 1) return toast('Các ý đang ở hai phía khác nhau của ý trung tâm, chưa ngoặc chung được');
+  if ((p.sums || []).some(s => s.a === p.children[a].id && s.b === p.children[b].id)) return toast('Các ý này đã có dấu ngoặc');
+  snap(); const s = {id: rid(), a: p.children[a].id, b: p.children[b].id, node: N('Tổng kết')};
+  (p.sums || (p.sums = [])).push(s);
+  clearMulti(); multiOn = false; sel = s.node.id; ssel = null; commit();
+  if (b - a + 1 > ns.length) toast('Đã ngoặc ' + (b - a + 1) + ' ý liền nhau, gồm cả các ý nằm giữa');
+  reveal(sel); edit(sel, true);
+}
+function groupDone() {
+  const ns = selNodes().filter(f => f.p && !f.s); if (!ns.length) return;
+  snap(); const all = ns.every(f => f.n.done);
+  ns.forEach(f => { if (all) delete f.n.done; else f.n.done = true; });
+  if (!map.check) { map.check = true; toast('Đã bật chế độ việc cần làm'); }
+  commit();
+}
+function groupFold() {
+  const ns = selNodes().filter(f => f.p && f.n.children.length); if (!ns.length) return toast('Các ý đã chọn chưa có ý con');
+  snap(); const anyOpen = ns.some(f => !f.n.collapsed);
+  ns.forEach(f => { f.n.collapsed = anyOpen; }); commit();
+}
 
 /* ================= Nút bấm ================= */
 barEl.addEventListener('click', e => {
   const a = e.target.closest('button')?.dataset.a; if (!a || ro) return;
-  if (a.startsWith('t-')) {
-    const t = a.slice(2);
-    if (t === 'snap') { snapOn = !snapOn; toast(snapOn ? 'Đã bật bắt điểm' : 'Đã tắt bắt điểm, hình đặt tự do'); }
-    else if (t === 'off') { drawOn = false; tool = 'select'; polyDraft = null; }
-    else if (t === 'finish') closePoly();
-    else if (t === 'cancel') polyDraft = null;
-    else { tool = t === 'sel' ? 'select' : t; polyDraft = null; ssel = null; if (tool !== 'select') sel = null; }
+  if (a === 'multi') {
+    if (multiOn) { multiOn = false; render(); return; }
+    multiOn = true; if (!selCount()) { if (ssel) msel.s.add(ssel); else if (sel) msel.n.add(sel); }
     render(); return;
   }
-  if (a.startsWith('s-')) {
-    const s = shapeById(ssel); if (!s) return;
+  if (a.startsWith('m-')) {
     const k = a.slice(2);
-    if (k === 'fmt') openFormat();
-    if (k === 'edit') editShape(s.id);
-    if (k === 'dup') { const c = deep(s); c.id = rid(); delete c.wrap; ['x', 'y'].forEach(q => { if (c[q] != null) c[q] += 24; }); if (c.pts) c.pts = c.pts.map(p => ({x: p.x + 24, y: p.y + 24})); if (c.a) { if (!c.a.n) { c.a.x += 24; c.a.y += 24; } if (!c.b.n) { c.b.x += 24; c.b.y += 24; } } snap(); map.shapes.push(c); ssel = c.id; commit(); }
-    if (k === 'front') { snap(); map.shapes = map.shapes.filter(x => x !== s).concat(s); commit(); }
-    if (k === 'free') { snap(); delete s.wrap; ['a', 'b', 'tip'].forEach(q => { if (s[q] && s[q].n) s[q] = {x: s[q].x, y: s[q].y}; }); commit(); toast('Hình đã đứng tự do'); }
-    if (k === 'del') { snap(); map.shapes = map.shapes.filter(x => x !== s); ssel = null; commit(); }
-    if (k === 'done') { ssel = null; render(); }
+    if (k === 'brace') doBrace();
+    else if (k === 'fmt') openFP(msel.s.size ? 'shape' : 'node');
+    else if (k === 'color') openColor();
+    else if (k === 'icon') openIcons();
+    else if (k === 'done') groupDone();
+    else if (k === 'fold') groupFold();
+    else if (k === 'del') delSelected();
+    else if (k === 'dup') dupShapes(selShapes());
+    else if (k === 'clear') { clearMulti(); multiOn = false; closeFP(); render(); }
     return;
   }
-  ({child: () => addNode('child'), sib: () => addNode('after'), edit: () => edit(sel), color: openColor, style: openStyle, icon: openIcons, note: openNote, link: openLink, img: openImg, file: openFiles, brace: openBrace, fold: () => fold(), del: delNode, more: openMore})[a]?.();
+  if (a.startsWith('t-')) {
+    const t = a.slice(2), nt = t === 'sel' ? 'select' : t;
+    if (t === 'snap') { snapOn = !snapOn; toast(snapOn ? 'Đã bật bắt điểm' : 'Đã tắt bắt điểm, hình đặt tự do'); }
+    else if (t === 'off') { drawOn = false; tool = 'select'; polyDraft = null; draft = null; }
+    else if (t === 'finish') closePoly();
+    else if (t === 'cancel') { polyDraft = null; draft = null; snapMark = null; }
+    else if (tool === nt && nt !== 'select') { tool = 'select'; polyDraft = null; draft = null; snapMark = null; }
+    else { tool = nt; polyDraft = null; draft = null; ssel = null; clearMulti(); closeFP(); if (tool !== 'select') sel = null; }
+    render(); return;
+  }
+  if (a.startsWith('s-')) { shapeAct(a.slice(2)); return; }
+  if (a === 'fmt') return openFP('node');
+  ({child: () => addNode('child'), sib: () => addNode('after'), edit: () => edit(sel), color: openColor, icon: openIcons, note: openNote, link: openLink, img: openImg, file: openFiles, brace: doBrace, fold: () => fold(), del: delNode, more: openMore})[a]?.();
 });
+function shapeAct(k) {
+  const s = shapeById(ssel); if (!s) return;
+  if (k === 'fmt') openFP('shape');
+  if (k === 'edit') editShape(s.id);
+  if (k === 'dup') dupShapes([s]);
+  if (k === 'front') { snap(); map.shapes = map.shapes.filter(x => x !== s).concat(s); commit(); }
+  if (k === 'back') { snap(); map.shapes = [s].concat(map.shapes.filter(x => x !== s)); commit(); }
+  if (k === 'free') { snap(); delete s.wrap; ['a', 'b', 'tip'].forEach(q => { if (s[q] && s[q].n) s[q] = {x: s[q].x, y: s[q].y}; }); commit(); toast('Hình đã đứng tự do'); }
+  if (k === 'del') { snap(); map.shapes = map.shapes.filter(x => x !== s); ssel = null; commit(); }
+  if (k === 'done') { ssel = null; closeFP(); render(); }
+}
 $('#bUndo').addEventListener('click', undo);
 $('#bRedo').addEventListener('click', redo);
-function setView(v) { if (ed) endEdit(); view = v; listEl.hidden = v !== 'map' ? false : true; svg.style.visibility = v === 'map' ? '' : 'hidden'; if (v !== 'map') { drawOn = false; ssel = null; polyDraft = null; } render(); if (v === 'map') reveal(sel); }
+function setView(v) { if (ed) endEdit(); view = v; listEl.hidden = v !== 'map' ? false : true; svg.style.visibility = v === 'map' ? '' : 'hidden'; if (v !== 'map') { drawOn = false; ssel = null; polyDraft = null; draft = null; clearMulti(); multiOn = false; closeFP(); } render(); if (v === 'map') reveal(sel); }
 $('#vMap').addEventListener('click', () => setView('map'));
 $('#vList').addEventListener('click', () => setView('list'));
 $('#bCheck').addEventListener('click', () => { map.check = !map.check; if (!ro) save(); render(); });
-$('#bDraw').addEventListener('click', () => { if (view !== 'map' || ro) return; drawOn = !drawOn; tool = 'select'; polyDraft = null; if (drawOn) { ssel = null; } render(); });
+$('#bDraw').addEventListener('click', () => { if (view !== 'map' || ro) return; drawOn = !drawOn; tool = 'select'; polyDraft = null; draft = null; snapMark = null; ssel = null; clearMulti(); multiOn = false; closeFP(); render(); });
+
+/* ================= Menu chuột phải ================= */
+const ctxEl = $('#ctx');
+let ctxAt = null;
+function closeCtx() { if (!ctxEl.hidden) { ctxEl.hidden = true; ctxEl.innerHTML = ''; } }
+const cRow = (a, label, cls = '', dis = false) => `<button data-c="${a}" class="${cls}"${dis ? ' disabled' : ''}>${label}</button>`;
+svg.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (view !== 'map' || ro) return;
+  cancelGesture();
+  if (ed) { edEl.blur(); endEdit(); }
+  const G = e.target.closest('[data-g]')?.dataset.g || '', kind = G.split(':')[0], id = G.split(':').pop();
+  const isN = ['n', 'ic', 'ck', 'bd', 'tg'].includes(kind) && find(id), isS = kind === 's' && shapeById(id);
+  let h = '';
+  ctxAt = toW(e.clientX, e.clientY);
+  if ((isN && msel.n.has(id)) || (isS && msel.s.has(id))) {
+    const nn = msel.n.size, ns = msel.s.size;
+    h = `<div class="ch">Đang chọn ${nn + ns}</div>` + (nn && !ns ? cRow('m-brace', 'Ngoặc') : '') + cRow('m-fmt', 'Định dạng') + (nn && !ns ? cRow('m-color', 'Màu nhánh') + cRow('m-icon', 'Biểu tượng') : '') + (ns && !nn ? cRow('m-dup', 'Nhân bản') : '') + '<hr>' + cRow('m-del', 'Xóa', 'dng');
+  } else if (isN) {
+    clearMulti(); sel = id; ssel = null; if (drawOn) { drawOn = false; tool = 'select'; } render(); fpSync();
+    const f = find(id), root = !f.p, sum = f.s, kids = f.n.children.length;
+    h = cRow('child', 'Ý con', '', sum) + cRow('before', 'Cùng cấp phía trên', '', root || sum) + cRow('after', 'Cùng cấp phía dưới', '', root || sum) + '<hr>' +
+      cRow('edit', 'Sửa chữ') + cRow('fmt', 'Định dạng') + cRow('color', 'Màu nhánh') + cRow('icon', 'Biểu tượng') + cRow('note', 'Ghi chú') + cRow('link', 'Link') + '<hr>' +
+      cRow('brace', 'Ngoặc', '', root) + cRow('fold', f.n.collapsed ? 'Mở ra' : 'Thu gọn', '', !kids || root) + cRow('dup', 'Nhân bản nhánh', '', root || sum) + '<hr>' + cRow('del', 'Xóa', 'dng', root);
+  } else if (isS) {
+    clearMulti(); ssel = id; sel = null; drawOn = true; tool = 'select'; render(); fpSync();
+    const s = shapeById(id);
+    h = cRow('s-fmt', 'Định dạng') + (s.t === 'text' || s.t === 'call' ? cRow('s-edit', 'Sửa chữ') : '') + cRow('s-dup', 'Nhân bản') + cRow('s-front', 'Lên trên cùng') + cRow('s-back', 'Xuống dưới cùng') + (attached(s) ? cRow('s-free', 'Bỏ bám ô') : '') + '<hr>' + cRow('s-del', 'Xóa', 'dng');
+  } else {
+    h = cRow('bg-text', 'Thêm chữ tại đây') + cRow('bg-draw', drawOn ? 'Tắt vẽ hình' : 'Vẽ hình') + '<hr>' + cRow('bg-fit', 'Vừa màn hình') + cRow('bg-open', 'Mở hết nhánh') + cRow('bg-l1', 'Thu về cấp 1') + '<hr>' + cRow('bg-exp', 'Xuất PDF / PNG');
+  }
+  ctxEl.innerHTML = h; ctxEl.hidden = false;
+  const W = innerWidth, H = innerHeight, w = ctxEl.offsetWidth, hh = ctxEl.offsetHeight;
+  ctxEl.style.left = Math.max(6, Math.min(e.clientX, W - w - 6)) + 'px'; ctxEl.style.top = Math.max(6, Math.min(e.clientY, H - hh - 6)) + 'px';
+});
+ctxEl.addEventListener('contextmenu', e => e.preventDefault());
+ctxEl.addEventListener('click', e => {
+  const a = e.target.closest('[data-c]')?.dataset.c; if (!a) return;
+  closeCtx();
+  if (a.startsWith('m-')) return ctxMulti(a);
+  if (a.startsWith('s-')) return shapeAct(a.slice(2));
+  if (a.startsWith('bg-')) {
+    const k = a.slice(3);
+    if (k === 'text') return placeTextShape(ctxAt);
+    if (k === 'draw') { drawOn = !drawOn; tool = 'select'; ssel = null; render(); return; }
+    if (k === 'fit') return fit();
+    if (k === 'open') { snap(); walk(map.root, n => { delete n.collapsed; }); commit(); return; }
+    if (k === 'l1') { snap(); walk(map.root, (n, p, d) => { if (d >= 1 && n.children.length) n.collapsed = true; }); commit(); fit(); return; }
+    if (k === 'exp') return window.MMX && MMX.openExport();
+  }
+  ({child: () => addNode('child'), before: () => addNode('before'), after: () => addNode('after'), edit: () => edit(sel), fmt: () => openFP('node'), color: openColor, icon: openIcons, note: openNote, link: openLink, brace: doBrace, fold: () => fold(), dup: dupNode, del: delNode})[a]?.();
+});
+function ctxMulti(a) {
+  const k = a.slice(2);
+  if (k === 'brace') doBrace(); else if (k === 'fmt') openFP(msel.s.size && !msel.n.size ? 'shape' : 'node'); else if (k === 'color') openColor(); else if (k === 'icon') openIcons(); else if (k === 'dup') dupShapes(selShapes()); else if (k === 'del') delSelected();
+}
+addEventListener('pointerdown', e => { if (!ctxEl.hidden && !e.target.closest('#ctx')) closeCtx(); }, true);
 
 /* ================= Bàn phím ================= */
 function nav(key) {
@@ -1410,13 +1814,15 @@ addEventListener('keydown', e => {
   if (mod && k.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
   if (mod || ro) return;
-  if (ssel && (k === 'Delete' || k === 'Backspace')) { e.preventDefault(); snap(); map.shapes = map.shapes.filter(x => x.id !== ssel); ssel = null; commit(); return; }
-  if (k === 'Escape') { if (polyDraft) polyDraft = null; else if (ssel) ssel = null; else if (drawOn) { drawOn = false; tool = 'select'; } else sel = map.root.id; render(); return; }
+  // Chỉ phím Delete mới xóa. Bỏ phím xóa lùi vì bộ gõ tiếng Việt tự gửi phím này khi gõ dấu.
+  if (e.isComposing || k === 'Process' || e.keyCode === 229) return;
+  if (k === 'Escape') { closeCtx(); if (draft) { draft = null; snapMark = null; } else if (polyDraft) polyDraft = null; else if (isMulti() || multiOn) { clearMulti(); multiOn = false; } else if (fpOn) closeFP(); else if (ssel) ssel = null; else if (drawOn) { drawOn = false; tool = 'select'; } else sel = map.root.id; render(); return; }
+  if (k === 'Delete' && (isMulti() || ssel)) { e.preventDefault(); if (isMulti()) delSelected(); else shapeAct('del'); return; }
   if (k === 'Enter' && polyDraft) { e.preventDefault(); closePoly(); return; }
   if (!sel) return;
   if (k === 'Tab') { e.preventDefault(); addNode('child'); }
   else if (k === 'Enter') { e.preventDefault(); addNode(e.shiftKey ? 'before' : 'after'); }
-  else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); delNode(); }
+  else if (k === 'Delete') { e.preventDefault(); delNode(); }
   else if (k === 'F2' || k === ' ') { e.preventDefault(); edit(sel); }
   else if (k.startsWith('Arrow') && view === 'map') { e.preventDefault(); nav(k); }
 });
@@ -1459,10 +1865,15 @@ function searchMaps(ms, q, hits) {
 }
 function drawHome() {
   if (!fname(store.target)) store.target = store.folders[0].id;
-  $('#target').innerHTML = store.folders.map(f => `<button data-t="${f.id}" class="${store.target === f.id ? 'on' : ''}">${esc(f.name)}</button>`).join('') + '<button data-t="add" class="add">+ Thư mục</button>';
-  const ms = Object.values(store.maps).filter(m => !m.sample || Object.keys(store.maps).length < 3).sort((a, b) => b.updated - a.updated).slice(0, 6);
-  $('#recH').hidden = !ms.length;
-  $('#recent').innerHTML = ms.map(m => mapRow(m, null, true)).join('');
+  const all = Object.values(store.maps), cnt = f => all.filter(m => m.folder === f).length, cur = store.target;
+  $('#target').innerHTML = store.folders.map(f => `<button data-t="${f.id}" class="${cur === f.id ? 'on' : ''}">${esc(f.name)} <small>${cnt(f.id)}</small></button>`).join('') + '<button data-t="add" class="add">+ Thư mục</button>';
+  $('#saveTo').innerHTML = 'Chọn mẫu để tạo sơ đồ mới. Sơ đồ mới sẽ lưu vào: <b>' + esc(fname(cur)) + '</b>';
+  const q = norm($('#hq').value.trim()), hits = {};
+  let ms;
+  if (q) { ms = searchMaps(all, q, hits); $('#hfT').textContent = 'Kết quả tìm kiếm'; $('#hfN').textContent = ms.length + ' sơ đồ'; $('#hfAct').hidden = true; }
+  else { ms = all.filter(m => m.folder === cur); $('#hfT').textContent = fname(cur); $('#hfN').textContent = ms.length + ' sơ đồ'; $('#hfAct').hidden = false; }
+  ms.sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.updated - a.updated);
+  $('#recent').innerHTML = ms.length ? ms.map(m => mapRow(m, hits[m.id], !!q)).join('') : `<p class="empty">${q ? 'Không tìm thấy sơ đồ nào' : 'Thư mục này chưa có sơ đồ. Chọn một mẫu để tạo sơ đồ đầu tiên.'}</p>`;
 }
 function drawDrawer() {
   if (fsel !== 'all' && !fname(fsel)) fsel = 'all';
@@ -1498,7 +1909,26 @@ $('#tpl').addEventListener('click', tplClick);
 $('#tpl2').addEventListener('click', tplClick);
 $('#bHome').addEventListener('click', openDrawer);
 $('#hMenu').addEventListener('click', openDrawer);
-$('#hAll').addEventListener('click', openDrawer);
+$('#hq').addEventListener('input', drawHome);
+$('#hImp2').addEventListener('click', () => $('#hImp').click());
+$('#hBackup').addEventListener('click', () => menuAct('backup'));
+$('#hfAct').addEventListener('click', () => folderMenu(store.target));
+function folderMenu(id) {
+  const f = store.folders.find(x => x.id === id); if (!f) return;
+  sheet('Thư mục “' + f.name + '”', `<button class="row" data-a="ren"><span class="t">Đổi tên thư mục</span></button><button class="row dng" data-a="del"${store.folders.length < 2 ? ' disabled' : ''}><span class="t">Xóa thư mục</span><small>Sơ đồ bên trong được giữ lại, chuyển sang thư mục khác</small></button>`, a => {
+    closeSheet();
+    if (a === 'ren') ask('Đổi tên thư mục', f.name, v => { f.name = v.slice(0, 60); saveLocal(); redraw(); });
+    if (a === 'del') delFolder(f);
+  });
+}
+function delFolder(f) {
+  if (!f || store.folders.length < 2) return;
+  const n = Object.values(store.maps).filter(m => m.folder === f.id).length, to = fallbackFolder(f.id);
+  confirmBox('Xóa thư mục “' + f.name + '”?', n ? n + ' sơ đồ bên trong vẫn được giữ, chuyển sang thư mục “' + fname(to) + '”.' : 'Thư mục đang trống.', 'Xóa thư mục', () => {
+    store.folders = store.folders.filter(x => x.id !== f.id); Object.values(store.maps).forEach(m => { if (m.folder === f.id) m.folder = to; });
+    if (fsel === f.id) fsel = 'all'; if (store.target === f.id) store.target = to; saveLocal(); redraw();
+  });
+}
 $('#dClose').addEventListener('click', closeDrawer);
 $('#dScrim').addEventListener('click', closeDrawer);
 $('#dNew').addEventListener('click', () => { if (fname(fsel)) store.target = fsel; saveLocal(); showHome(); });
@@ -1508,21 +1938,15 @@ const newFolder = then => ask('Thư mục mới', '', v => { const n = {id: rid(
 $('#target').addEventListener('click', e => {
   const t = e.target.closest('[data-t]')?.dataset.t; if (!t) return;
   if (t === 'add') return newFolder(id => { store.target = id; saveLocal(); drawHome(); });
-  store.target = t; saveLocal(); drawHome();
+  store.target = t; $('#hq').value = ''; saveLocal(); drawHome();
 });
 $('#chips').addEventListener('click', e => {
   const f = e.target.closest('[data-f]')?.dataset.f; if (!f) return;
   if (f === 'add') return newFolder(id => { fsel = id; drawDrawer(); });
-  fsel = f; drawDrawer();
+  fsel = f; if (fname(f)) { store.target = f; saveLocal(); } drawDrawer();
 });
 $('#fRen').addEventListener('click', () => { const f = store.folders.find(x => x.id === fsel); if (f) ask('Đổi tên thư mục', f.name, v => { f.name = v.slice(0, 60); saveLocal(); redraw(); }); });
-$('#fDel').addEventListener('click', () => {
-  const f = store.folders.find(x => x.id === fsel); if (!f || store.folders.length < 2) return;
-  const n = Object.values(store.maps).filter(m => m.folder === f.id).length, to = fallbackFolder(f.id);
-  confirmBox('Xóa thư mục “' + f.name + '”?', n ? n + ' sơ đồ bên trong vẫn được giữ, chuyển sang thư mục “' + fname(to) + '”.' : 'Thư mục đang trống.', 'Xóa thư mục', () => {
-    store.folders = store.folders.filter(x => x.id !== f.id); Object.values(store.maps).forEach(m => { if (m.folder === f.id) m.folder = to; }); fsel = 'all'; saveLocal(); redraw();
-  });
-});
+$('#fDel').addEventListener('click', () => delFolder(store.folders.find(x => x.id === fsel)));
 const listClick = e => {
   const o = e.target.closest('[data-open]'), a = e.target.closest('[data-act]');
   if (o) openMap(o.dataset.open);

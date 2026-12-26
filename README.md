@@ -10,25 +10,24 @@ App vẽ sơ đồ tư duy gọn nhẹ, chạy trên iPhone, Android và máy t�
 
 ## Màn hình chính
 
-Mở app sẽ thấy ngay các mẫu sơ đồ: **Trái sang phải**, **Đối xứng**, Phải sang trái, Trên xuống, Tổ chức. Chọn thư mục ở dòng **Lưu vào** rồi bấm mẫu để tạo sơ đồ mới. Bên dưới là các sơ đồ làm gần đây.
-
-## Thư mục và sơ đồ (nút ≡)
-
-- Có sẵn 3 thư mục: **Hongvv**, **Minh Châu**, **Khác**. Bấm `+ Thư mục` để thêm.
-- Tìm theo tên sơ đồ hoặc bất kỳ ý nào bên trong.
-- Nút `⋯` cạnh mỗi sơ đồ: đổi tên, ghim, chuyển sang thư mục khác, nhân bản, xóa.
-- **Sao lưu tất cả** lưu cả thư mục, ảnh và tệp đính kèm. Mở file sao lưu trên máy khác để chuyển dữ liệu.
+- Dòng **Thư mục** ở trên: có sẵn **Hongvv**, **Minh Châu**, **Khác**, bấm `+ Thư mục` để thêm. Chạm một thư mục để chọn.
+- Dòng "Sơ đồ mới sẽ lưu vào: …" cho biết sơ đồ mới sẽ vào thư mục nào. App nhớ thư mục chọn lần trước.
+- Bên trái là các mẫu: **Trái sang phải**, **Đối xứng**, Phải sang trái, Trên xuống, Tổ chức. Bấm mẫu để tạo sơ đồ mới.
+- Bên phải (trên iPhone thì ở dưới) là các sơ đồ trong thư mục đang chọn. Ô tìm kiếm tìm trong mọi thư mục.
+- Nút `⋯` cạnh mỗi sơ đồ: đổi tên, ghim, chuyển thư mục, nhân bản, xóa. Nút `⋯` cạnh tên thư mục: đổi tên, xóa thư mục.
+- Trong một sơ đồ, nút ≡ góc trái mở lại danh sách thư mục và sơ đồ.
 
 ## Trong một sơ đồ
 
-- Chạm một ý để chọn: hiện các dấu `+` (thêm ý con, thêm cùng cấp phía trước, phía sau) và thanh công cụ ở dưới. Chạm 2 lần để sửa chữ ngay trên ô.
-- Giữ ngón tay lên một ý rồi kéo thả vào ý khác để đổi nhánh cha.
-- **Danh sách**: xem dạng dàn ý thụt đầu dòng, sửa ở đây thì sơ đồ đổi theo.
-- **Checklist**: bật ô đánh dấu ở mỗi ý, đếm số đã xong.
-- **Vẽ**: chữ nhật, đa giác, hình tròn, mũi tên (kéo chấm giữa để uốn cong), chữ tiêu đề, ghi chú có đuôi. Giữ lên hình để di chuyển. Vẽ khung quanh các ô thì khung tự bám theo ô.
-- **Chép link**: gửi link chỉ xem, người nhận có thể lưu về máy mình.
-- **Xuất PDF, PNG**: PDF dạng vector có phông tiếng Việt, hoặc ảnh PNG nét gấp 2, gấp 4.
+- Chạm một ý để chọn, chạm 2 lần để sửa chữ. Giữ ngón tay rồi kéo thả vào ý khác để đổi nhánh cha.
+- **Định dạng**: bảng sát lề phải, có kiểu mẫu, các thẻ Chữ, Nền, Viền & hình ô. Thay đổi hiện ngay. "Dùng kiểu này cho ý mới" để các ý thêm sau dùng chung kiểu.
+- **Chọn nhiều**: trên máy tính, iPad có bàn phím giữ Shift (hoặc Ctrl, Cmd) rồi bấm. Trên điện thoại bấm nút **Chọn nhiều**, chạm từng ô, xong bấm **Xong**. Chọn nhiều ô rồi bấm **Ngoặc** để ngoặc chung (các ý phải cùng một nhánh cha).
+- **Chuột phải** trên ô, hình hoặc nền trống: hiện menu lệnh của đối tượng đó.
+- **Vẽ**: chữ nhật, hình tròn, mũi tên, ghi chú có đuôi: chạm điểm đầu rồi chạm điểm cuối, hoặc giữ và kéo. Đa giác: chạm từng đỉnh. Chữ: chạm một lần. Chạm vào hình để chọn, kéo để di chuyển. Chạm vào ý thì tự về chế độ sơ đồ.
+- Xóa: nút Xóa, menu chuột phải, hoặc phím Delete trên máy tính (phím xóa lùi không xóa ô, để gõ tiếng Việt không bị mất ô).
+- **Danh sách**: dạng cây có nét nối, sửa ở đây thì sơ đồ đổi theo.
+- **Checklist**, **Chép link** (link chỉ xem), **Xuất PDF, PNG** (PDF vector, phông tiếng Việt).
 
 ## Cập nhật app
 
-Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v4`) để máy đã cài nhận bản mới.
+Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v5`) để máy đã cài nhận bản mới.
