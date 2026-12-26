@@ -1966,6 +1966,7 @@ function searchMaps(ms, q, hits) {
 }
 function drawHome() {
   if (!fname(store.target)) store.target = store.folders[0].id;
+  bkBanner();
   const all = Object.values(store.maps), cnt = f => all.filter(m => m.folder === f).length, cur = store.target;
   $('#target').innerHTML = store.folders.map(f => `<button data-t="${f.id}" class="${cur === f.id ? 'on' : ''}">${esc(f.name)} <small>${cnt(f.id)}</small></button>`).join('') + '<button data-t="add" class="add">+ Thư mục</button>';
   $('#saveTo').innerHTML = 'Chọn mẫu để tạo sơ đồ mới. Sơ đồ mới sẽ lưu vào: <b>' + esc(fname(cur)) + '</b>';
@@ -2012,7 +2013,7 @@ $('#bHome').addEventListener('click', openDrawer);
 $('#hMenu').addEventListener('click', openDrawer);
 $('#hq').addEventListener('input', drawHome);
 $('#hImp2').addEventListener('click', () => $('#hImp').click());
-$('#hBackup').addEventListener('click', () => menuAct('backup'));
+$('#hBackup').addEventListener('click', () => openBackup());
 $('#hfAct').addEventListener('click', () => folderMenu(store.target));
 function folderMenu(id) {
   const f = store.folders.find(x => x.id === id); if (!f) return;
@@ -2033,7 +2034,7 @@ function delFolder(f) {
 $('#dClose').addEventListener('click', closeDrawer);
 $('#dScrim').addEventListener('click', closeDrawer);
 $('#dNew').addEventListener('click', () => { if (fname(fsel)) store.target = fsel; saveLocal(); showHome(); });
-$('#dBackup').addEventListener('click', () => menuAct('backup'));
+$('#dBackup').addEventListener('click', () => { closeDrawer(); openBackup(); });
 $('#q').addEventListener('input', drawDrawer);
 const newFolder = then => ask('Thư mục mới', '', v => { const n = {id: rid(), name: v.slice(0, 60)}; store.folders.push(n); saveLocal(); then(n.id); }, 'Ví dụ: Tên người hoặc dự án');
 $('#target').addEventListener('click', e => {
@@ -2071,8 +2072,8 @@ function mapActions(id) {
         else put(b.slice(3));
       });
     }
-    if (a === 'del') confirmBox('Xóa sơ đồ này?', '“' + mTitle(m) + '” và ' + count(m.root) + ' ý bên trong sẽ bị xóa hẳn.', 'Xóa', () => {
-      delete store.maps[m.id];
+    if (a === 'del') confirmBox('Xóa sơ đồ này?', '“' + mTitle(m) + '” sẽ chuyển vào Thùng rác. Trong 30 ngày vẫn khôi phục được.', 'Xóa', () => {
+      toTrash(m); delete store.maps[m.id];
       if (!Object.keys(store.maps).length) { const b = blankMap('right'); b.folder = m.folder; store.maps[b.id] = b; }
       if (m.id === map.id) { map = migrate(store.maps[newest()]); store.cur = map.id; sel = map.root.id; hist = []; fut = []; render(); fit(); }
       saveLocal(); redraw();
@@ -2122,7 +2123,7 @@ $('#bMenu').addEventListener('click', () => {
     <button class="row" data-a="copy"><span class="t">Sao chép dàn ý<small>Dán vào Zalo, Word, email…</small></span></button>
     <button class="row" data-a="exp"><span class="t">Xuất PDF hoặc PNG</span></button>
     <button class="row" data-a="md"><span class="t">Xuất dàn ý Markdown</span></button>
-    <button class="row" data-a="backup"><span class="t">Sao lưu tất cả sơ đồ<small>Gồm cả thư mục, ảnh và tệp đính kèm</small></span></button>
+    <button class="row" data-a="bkmenu"><span class="t">Sao lưu và khôi phục<small>Sao lưu ra file, bản tự lưu, thùng rác</small></span></button>
     <label class="row" for="file"><span class="t">Mở file sao lưu hoặc dàn ý<small>.json, .md, .txt</small></span></label>
     <p class="hint">Máy tính: Tab = ý con, Enter = ý cùng cấp phía sau, Shift+Enter = phía trước, F2 = sửa, Delete = xóa, mũi tên để di chuyển, Ctrl+Z hoàn tác.</p>`, (a, b) => menuAct(a, b));
 });
@@ -2132,33 +2133,19 @@ async function menuAct(a, b) {
   if (a === 'copy') { try { await navigator.clipboard.writeText(outline(map.root)); toast('Đã sao chép dàn ý'); } catch (x) { toast('Trình duyệt chặn sao chép'); } closeSheet(); return; }
   if (a === 'exp') { closeSheet(); window.MMX.openExport(); return; }
   if (a === 'md') { saveFile({filename: fileName() + '.md', data: new Blob([outline(map.root)], {type: 'text/markdown'})}); return; }
-  if (a === 'backup') {
-    const ms = Object.values(store.maps).filter(m => !m.sample), assets = {};
-    for (const m of ms) walk(m.root, n => { if (n.img) assets['a:' + n.img.id] = 1; (n.files || []).forEach(f => { assets['f:' + f.id] = 1; }); });
-    for (const k of Object.keys(assets)) { const v = await idb.get(k).catch(() => null); if (!v) { delete assets[k]; continue; } assets[k] = typeof v === 'string' ? v : await fileToDataURL(v); }
-    saveFile({filename: 'so-do-tu-duy-sao-luu-' + new Date().toLocaleDateString('vi-VN').replace(/\//g, '-') + '.json', data: new Blob([JSON.stringify({app: 'mindmap', v: 3, folders: store.folders, maps: ms, assets})], {type: 'application/json'})});
-  }
+  if (a === 'backup') return backupNow();
+  if (a === 'bkmenu') return openBackup();
 }
 const fileName = (m = map) => (mTitle(m).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'so-do').slice(0, 50);
 $('#file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   const t = await f.text(); closeSheet();
   try {
-    const j = JSON.parse(t), list = Array.isArray(j) ? j : j.maps || (j.root ? [j] : []);
-    if (Array.isArray(j.folders)) for (const fo of j.folders) if (fo && fo.id && fo.name && !fname(fo.id)) store.folders.push({id: String(fo.id), name: String(fo.name).slice(0, 60)});
-    if (j.assets) for (const [k, v] of Object.entries(j.assets)) { if (typeof v !== 'string' || !/^data:/.test(v)) continue; if (k.startsWith('a:')) await idb.put(k, v); else if (k.startsWith('f:')) { const blob = await (await fetch(v)).blob().catch(() => null); if (blob) await idb.put(k, blob); } }
-    let n = 0, same = 0, last = null;
-    for (const m of list) if (m && m.root && m.root.text != null) {
-      const old = m.id && store.maps[m.id];
-      if (old && old.updated >= (m.updated || 0)) { same++; continue; }
-      const id = m.id || rid(), nm = migrate({id, root: m.root, layout: m.layout, shapes: m.shapes, check: m.check, updated: m.updated || Date.now()});
-      nm.folder = fname(String(m.folder)) ? String(m.folder) : fallbackFolder(); if (m.pin) nm.pin = true;
-      store.maps[id] = nm; n++; last = id;
-    }
-    saveLocal();
-    if (!n && same) { redraw(); return toast('Các sơ đồ trong file đều đã có sẵn'); }
-    if (!n) throw 0;
-    openMap(last); toast('Đã mở ' + n + ' sơ đồ');
+    const j = JSON.parse(t);
+    const r = await mergeBackup(j, j.at || f.lastModified || Date.now());
+    if (!r.n && r.same) { redraw(); return toast('Các sơ đồ trong file đều đã có sẵn'); }
+    if (!r.n) throw 0;
+    openMap(r.last); toast('Đã mở ' + r.n + ' sơ đồ' + (r.copies ? ', trong đó ' + r.copies + ' bản riêng có ghi ngày sao lưu' : ''));
   } catch (x) {
     const r = parseOutline(t); if (!r) return toast('Không đọc được file này');
     const m = blankMap('balanced'); m.root = r; map = m; r.children.forEach(k => { k.side = chooseSide(); }); addMap(m); toast('Đã tạo sơ đồ từ dàn ý');
@@ -2167,22 +2154,22 @@ $('#file').addEventListener('change', async e => {
 
 /* ================= Lưu file (Chia sẻ của iPhone) ================= */
 let ready = null;
-async function saveFile(f) {
+async function saveFile(f, done) {
   const file = new File([f.data], f.filename, {type: f.data.type || 'application/octet-stream'});
   if (navigator.canShare && navigator.canShare({files: [file]})) {
-    try { await navigator.share({files: [file]}); closeSheet(); return; }
+    try { await navigator.share({files: [file]}); closeSheet(); done && done(); return; }
     catch (e) {
       if (e.name === 'AbortError') return;
       if (e.name === 'NotAllowedError') {
         ready = file;
-        sheet('Tệp đã sẵn sàng', `<p class="hint" style="font-size:15px">${esc(f.filename)}</p><div class="btns"><button class="b pri" data-a="go">Lưu hoặc chia sẻ</button><button class="b" data-close>Đóng</button></div>`, async a => { if (a === 'go') { try { await navigator.share({files: [ready]}); } catch (x) {} closeSheet(); } });
+        sheet('Tệp đã sẵn sàng', `<p class="hint" style="font-size:15px">${esc(f.filename)}</p><div class="btns"><button class="b pri" data-a="go">Lưu hoặc chia sẻ</button><button class="b" data-close>Đóng</button></div>`, async a => { if (a === 'go') { try { await navigator.share({files: [ready]}); done && done(); } catch (x) {} closeSheet(); } });
         return;
       }
     }
   }
   const u = URL.createObjectURL(file), a = document.createElement('a');
   a.href = u; a.download = f.filename; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(u), 8000); closeSheet();
+  setTimeout(() => URL.revokeObjectURL(u), 8000); closeSheet(); done && done();
 }
 
 /* ================= Chép link (chỉ xem) ================= */
@@ -2267,6 +2254,185 @@ $('#bnSave').addEventListener('click', () => {
 $('#bnClose').addEventListener('click', leaveShared);
 addEventListener('hashchange', () => { if (location.hash.startsWith('#v=')) openShared(); });
 
+/* ================= Sao lưu ================= */
+const p2 = n => String(n).padStart(2, '0');
+const stamp = t => { const d = new Date(t); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}`; };
+const viTime = t => { const d = new Date(t); return `${p2(d.getHours())}:${p2(d.getMinutes())} ngày ${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()}`; };
+const viTag = t => { const d = new Date(t); return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const userMaps = () => Object.values(store.maps).filter(m => !m.sample);
+const dataHash = () => hashStr(JSON.stringify([store.folders, userMaps()]));
+const DAY = 864e5;
+if (!store.firstUse) { store.firstUse = Date.now(); saveLocal(); }
+async function backupBlob(t) {
+  const ms = userMaps(), assets = {};
+  for (const m of ms) walk(m.root, n => { if (n.img) assets['a:' + n.img.id] = 1; (n.files || []).forEach(f => { assets['f:' + f.id] = 1; }); });
+  for (const k of Object.keys(assets)) { const v = await idb.get(k).catch(() => null); if (!v) { delete assets[k]; continue; } assets[k] = typeof v === 'string' ? v : await fileToDataURL(v); }
+  return new Blob([JSON.stringify({app: 'mindmap', v: 3, at: t, folders: store.folders, maps: ms, assets})], {type: 'application/json'});
+}
+function markBackup(t, h) { store.lastBk = t; store.lastBkHash = h; delete store.bkSnooze; saveLocal(); redraw(); }
+// Sao lưu ra file: mỗi lần một tên riêng có ngày giờ, không đè file cũ
+async function backupNow() {
+  const t = Date.now(), h = dataHash();
+  saveFile({filename: 'so-do-tu-duy-sao-luu-' + stamp(t) + '.json', data: await backupBlob(t)}, () => { markBackup(t, h); toast('Đã sao lưu'); });
+}
+const contentKey = m => hashStr(JSON.stringify([m.root, m.shapes || [], m.layout || '']));
+// Gộp bản sao lưu vào máy. Sơ đồ trùng mà khác nội dung thì thêm thành bản riêng có ghi ngày, không đè
+async function mergeBackup(j, at) {
+  const list = Array.isArray(j) ? j : j.maps || (j.root ? [j] : []);
+  if (!list.length) return {n: 0, same: 0};
+  await autoSnap();   // giữ lại hiện trạng trước khi gộp
+  if (Array.isArray(j.folders)) for (const fo of j.folders) if (fo && fo.id && fo.name && !fname(fo.id)) store.folders.push({id: String(fo.id), name: String(fo.name).slice(0, 60)});
+  if (j.assets) for (const [k, v] of Object.entries(j.assets)) { if (typeof v !== 'string' || !/^data:/.test(v)) continue; if (k.startsWith('a:')) await idb.put(k, v); else if (k.startsWith('f:')) { const blob = await (await fetch(v)).blob().catch(() => null); if (blob) await idb.put(k, blob); } }
+  const have = new Set(Object.values(store.maps).map(contentKey));
+  let n = 0, same = 0, copies = 0, last = null;
+  for (const m of list) if (m && m.root && m.root.text != null) {
+    const ck = contentKey(m), old = m.id && store.maps[m.id];
+    if (have.has(ck)) { same++; continue; }
+    let id = m.id || rid(), root = m.root;
+    if (old) {
+      root = deep(m.root); root.text = String(root.text || 'Sơ đồ') + ' · bản ' + viTag(at);
+      if (have.has(contentKey({root, shapes: m.shapes, layout: m.layout}))) { same++; continue; }
+      id = rid(); copies++;
+    }
+    const nm = migrate({id, root, layout: m.layout, shapes: m.shapes, check: m.check, updated: m.updated || Date.now()});
+    nm.folder = fname(String(m.folder)) ? String(m.folder) : fallbackFolder(); if (m.pin) nm.pin = true;
+    store.maps[id] = nm; have.add(contentKey(nm)); n++; last = id;
+  }
+  saveLocal();
+  return {n, same, copies, last};
+}
+
+/* Bản tự lưu trong máy: mỗi lần thoát app, giữ 10 bản gần nhất và 1 bản mỗi ngày của 7 ngày trước */
+let snapBusy = false;
+async function autoSnap() {
+  if (snapBusy || ro || !userMaps().length) return; snapBusy = true;
+  try {
+    const h = dataHash(); if (h === localStorage.getItem('mm.snapH')) return;
+    const t = Date.now();
+    await idb.put('snap:' + t, JSON.stringify({at: t, folders: store.folders, maps: userMaps()}));
+    localStorage.setItem('mm.snapH', h);
+    const ks = (await idb.keys()).filter(k => /^snap:/.test(k)).map(k => +k.slice(5)).sort((a, b) => b - a);
+    const keep = new Set(ks.slice(0, 10)), days = new Set([...keep].map(k => new Date(k).toDateString()));
+    for (const k of ks.slice(10)) { const d = new Date(k).toDateString(); if (!days.has(d) && days.size < 17) { days.add(d); keep.add(k); } }
+    for (const k of ks) if (!keep.has(k)) await idb.del('snap:' + k);
+  } catch (x) {} finally { snapBusy = false; }
+}
+async function listSnaps() { try { return (await idb.keys()).filter(k => /^snap:/.test(k)).map(k => +k.slice(5)).sort((a, b) => b - a); } catch (x) { return []; } }
+
+/* Thùng rác: giữ 30 ngày */
+function toTrash(m) { idb.put('trash:' + m.id, {at: Date.now(), map: deep(m)}).catch(() => {}); }
+async function listTrash() {
+  const out = [];
+  try { for (const k of await idb.keys()) if (/^trash:/.test(k)) { const v = await idb.get(k); if (!v || Date.now() - v.at > 30 * DAY) { await idb.del(k); continue; } out.push({k, ...v}); } } catch (x) {}
+  return out.sort((a, b) => b.at - a.at);
+}
+
+/* Máy tính (Chrome, Edge): tự ghi file sao lưu vào một thư mục đã chọn */
+const canDir = 'showDirectoryPicker' in window && !coarse;
+let bkDir = null, dirOk = false, dirLast = 0;
+async function initDir() {
+  if (!canDir) return;
+  try { bkDir = await idb.get('cfg:bkdir') || null; } catch (x) {}
+  if (bkDir) dirOk = (await bkDir.queryPermission({mode: 'readwrite'}).catch(() => 'denied')) === 'granted';
+  redraw();
+}
+async function pickDir() {
+  try {
+    const d = await showDirectoryPicker({id: 'sodo-sao-luu', mode: 'readwrite', startIn: 'documents'});
+    await idb.put('cfg:bkdir', d); bkDir = d; dirOk = true; store.dirName = d.name; delete store.dirHash; saveLocal();
+    await dirBackup(true); toast('Đã bật tự sao lưu vào thư mục “' + d.name + '”'); openBackup();
+  } catch (e) { if (e.name !== 'AbortError') toast('Không chọn được thư mục này, hãy chọn thư mục khác'); }
+}
+async function resumeDir() {
+  if (!bkDir) return;
+  dirOk = (await bkDir.requestPermission({mode: 'readwrite'}).catch(() => 'denied')) === 'granted';
+  if (dirOk) { await dirBackup(true); toast('Đã tiếp tục tự sao lưu'); } redraw();
+}
+async function stopDir() { bkDir = null; dirOk = false; await idb.del('cfg:bkdir').catch(() => {}); delete store.dirName; delete store.dirAt; delete store.dirHash; saveLocal(); redraw(); }
+let dirBusy = false;
+async function dirBackup(force) {
+  if (!bkDir || !dirOk || dirBusy || ro) return; dirBusy = true;
+  try {
+    const h = dataHash(); if (!force && h === store.dirHash) return;
+    const t = Date.now(), fh = await bkDir.getFileHandle('so-do-tu-duy-tu-dong-' + stamp(t) + '.json', {create: true});
+    const w = await fh.createWritable(); await w.write(await backupBlob(t)); await w.close();
+    store.dirHash = h; store.dirAt = t; dirLast = t; markBackup(t, h);
+    // giữ 30 file tự động mới nhất do app tạo, file khác trong thư mục không đụng tới
+    const names = []; for await (const [nm, x] of bkDir.entries()) if (x.kind === 'file' && /^so-do-tu-duy-tu-dong-[\d_-]+\.json$/.test(nm)) names.push(nm);
+    for (const nm of names.sort().reverse().slice(30)) await bkDir.removeEntry(nm).catch(() => {});
+  } catch (x) { dirOk = false; redraw(); } finally { dirBusy = false; }
+}
+function onLeave(closing) {
+  if (ed) endEdit();
+  autoSnap();
+  if (closing || Date.now() - dirLast > 2 * 6e4) dirBackup();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onLeave(false); });
+addEventListener('pagehide', () => onLeave(true));
+setInterval(() => { autoSnap(); dirBackup(); }, 10 * 6e4);
+
+/* Nhắc sao lưu ở màn hình đầu */
+function bkBanner() {
+  const el = $('#bk'); if (!el) return;
+  let h = '';
+  const now = Date.now(), changed = userMaps().length && dataHash() !== store.lastBkHash;
+  if (bkDir && !dirOk) h = `<span>Tự sao lưu vào thư mục “${esc(store.dirName || '')}” đang tạm dừng.</span><button class="b pri" data-bk="resume">Tiếp tục</button>`;
+  else if (!(bkDir && dirOk) && changed && !(store.bkSnooze > now)) {
+    const since = store.lastBk || store.firstUse || now, d = Math.floor((now - since) / DAY);
+    if (d >= 3) h = `<span>${store.lastBk ? 'Đã ' + d + ' ngày chưa sao lưu ra ngoài máy.' : 'Chưa có bản sao lưu nào ra ngoài máy.'} Nên cất một bản lên iCloud, Google Drive hoặc Zalo.</span><button class="b pri" data-bk="now">Sao lưu ngay</button><button class="b" data-bk="later">Để sau</button>`;
+  }
+  el.innerHTML = h; el.hidden = !h;
+}
+$('#bk').addEventListener('click', e => {
+  const a = e.target.closest('[data-bk]')?.dataset.bk;
+  if (a === 'now') backupNow(); if (a === 'resume') resumeDir();
+  if (a === 'later') { store.bkSnooze = Date.now() + DAY; saveLocal(); bkBanner(); }
+});
+
+/* Bảng Sao lưu và khôi phục */
+async function openBackup() {
+  const sn = await listSnaps(), tr = await listTrash();
+  const dir = !canDir ? '' : bkDir
+    ? `<div class="bkd"><b>Tự sao lưu vào thư mục: ${dirOk ? 'đang bật' : 'tạm dừng'}</b><small>Thư mục “${esc(store.dirName || '')}”${store.dirAt ? ' · lần gần nhất ' + viTime(store.dirAt) : ''}. Mỗi lần rời app sẽ ghi thêm một file mới có ngày giờ, giữ 30 file gần nhất.</small><div class="btns">${dirOk ? '' : '<button class="b pri" data-a="dres">Tiếp tục</button>'}<button class="b" data-a="dpick">Đổi thư mục</button><button class="b" data-a="doff">Tắt</button></div></div>`
+    : `<div class="bkd"><b>Tự sao lưu vào thư mục trên máy tính</b><small>Chọn một thư mục, tốt nhất là thư mục Google Drive hoặc OneDrive. Mỗi lần rời app, app tự ghi một file sao lưu mới vào đó, không cần bấm.</small><div class="btns"><button class="b" data-a="dpick">Chọn thư mục</button></div></div>`;
+  sheet('Sao lưu và khôi phục', `<p class="hint" style="margin-top:0">${store.lastBk ? 'Lần sao lưu ra ngoài gần nhất: <b>' + viTime(store.lastBk) + '</b>.' : 'Chưa có bản sao lưu nào ra ngoài máy.'} Sơ đồ chỉ nằm trong trình duyệt của máy này, xóa dữ liệu trình duyệt là mất, nên hãy cất file sao lưu lên iCloud Drive, Google Drive hoặc Zalo.</p>
+    <div class="btns"><button class="b pri" data-a="now">Sao lưu ra file ngay</button><label class="b" for="file">Mở file sao lưu</label></div>
+    ${dir}
+    <button class="row" data-a="snaps"><span class="t">Bản tự lưu trên máy (${sn.length})<small>Tự lưu mỗi lần thoát app. Lấy lại khi xóa nhầm hoặc sửa hỏng</small></span></button>
+    <button class="row" data-a="trash"><span class="t">Thùng rác (${tr.length})<small>Sơ đồ đã xóa, giữ 30 ngày</small></span></button>`, a => {
+    if (a === 'now') backupNow();
+    if (a === 'dpick') pickDir(); if (a === 'doff') { stopDir(); openBackup(); } if (a === 'dres') resumeDir().then(openBackup);
+    if (a === 'snaps') openSnaps(); if (a === 'trash') openTrash();
+  });
+}
+async function openSnaps() {
+  const sn = await listSnaps();
+  sheet('Bản tự lưu trên máy', (sn.length ? sn.map(t => `<button class="row" data-a="s${t}"><span class="t">${viTime(t)}</span></button>`).join('') : '<p class="hint">Chưa có bản tự lưu nào. App tự lưu mỗi lần rời app sau khi có thay đổi.</p>') +
+    `<p class="hint">Khôi phục sẽ không đè sơ đồ đang có: sơ đồ bị xóa sẽ quay lại, sơ đồ đã sửa khác đi thì có thêm một bản riêng ghi ngày giờ của bản tự lưu.</p><div class="btns"><button class="b" data-a="back">Quay lại</button></div>`, async a => {
+    if (a === 'back') return openBackup();
+    if (a[0] === 's') { const t = +a.slice(1); confirmBox('Khôi phục bản ' + viTag(t) + '?', 'Sơ đồ đang có vẫn giữ nguyên, không bị đè.', 'Khôi phục', async () => {
+      let v = await idb.get('snap:' + t).catch(() => null); if (typeof v === 'string') v = JSON.parse(v); if (!v) return toast('Không đọc được bản này');
+      const r = await mergeBackup(v, t); redraw();
+      toast(r.n ? 'Đã khôi phục ' + r.n + ' sơ đồ' : 'Các sơ đồ trong bản này đều đã có sẵn');
+    }, false); }
+  });
+}
+async function openTrash() {
+  const tr = await listTrash();
+  sheet('Thùng rác', (tr.length ? tr.map(x => `<div class="trow"><span class="t">${esc(mTitle(x.map))}<small>Xóa lúc ${viTime(x.at)}</small></span><button class="b" data-a="r${x.k}">Khôi phục</button><button class="b dng" data-a="d${x.k}">Xóa hẳn</button></div>`).join('') : '<p class="hint">Thùng rác trống.</p>') +
+    `<div class="btns"><button class="b" data-a="back">Quay lại</button>${tr.length ? '<button class="b dng" data-a="empty">Dọn sạch thùng rác</button>' : ''}</div>`, async a => {
+    if (a === 'back') return openBackup();
+    if (a === 'empty') return confirmBox('Dọn sạch thùng rác?', 'Các sơ đồ trong thùng rác sẽ bị xóa hẳn, không lấy lại được.', 'Dọn sạch', async () => { for (const x of tr) await idb.del(x.k); toast('Đã dọn thùng rác'); });
+    const k = a.slice(1), x = tr.find(y => y.k === k); if (!x) return;
+    if (a[0] === 'd') return confirmBox('Xóa hẳn sơ đồ này?', '“' + mTitle(x.map) + '” sẽ bị xóa hẳn, không lấy lại được.', 'Xóa hẳn', async () => { await idb.del(k); openTrash(); });
+    const m = x.map;
+    if (Object.values(store.maps).some(y => contentKey(y) === contentKey(m))) { await idb.del(k); toast('Sơ đồ này đã có sẵn trong máy'); return openTrash(); }
+    if (store.maps[m.id]) m.id = rid();
+    if (!fname(m.folder)) m.folder = fallbackFolder();
+    store.maps[m.id] = m; saveLocal(); await idb.del(k); redraw(); toast('Đã khôi phục “' + mTitle(m) + '” vào thư mục ' + fname(m.folder)); openTrash();
+  });
+}
+
 /* ================= Ảnh ================= */
 async function loadImgs(m) {
   const need = []; walk(m.root, n => { if (n.img && !imgs[n.img.id]) need.push(n.img.id); });
@@ -2274,18 +2440,21 @@ async function loadImgs(m) {
 }
 async function gcAssets() {
   try {
-    const used = new Set();
-    for (const m of Object.values(store.maps)) walk(m.root, n => { if (n.img) used.add('a:' + n.img.id); (n.files || []).forEach(f => used.add('f:' + f.id)); });
-    for (const k of await idb.keys()) if (!used.has(k)) await idb.del(k);
+    const used = new Set(), mark = m => m && m.root && walk(m.root, n => { if (n.img) used.add('a:' + n.img.id); (n.files || []).forEach(f => used.add('f:' + f.id)); });
+    Object.values(store.maps).forEach(mark);
+    const ks = await idb.keys();
+    // ảnh còn dùng trong thùng rác và bản tự lưu thì giữ lại
+    for (const k of ks) if (/^(trash|snap):/.test(k)) { let v = await idb.get(k); if (typeof v === 'string') v = JSON.parse(v); if (v) (v.map ? [v.map] : v.maps || []).forEach(mark); }
+    for (const k of ks) if (/^[af]:/.test(k) && !used.has(k)) await idb.del(k);
   } catch (x) {}
 }
 
 /* ================= Khởi động ================= */
-window.MM = {get map() { return map; }, get L() { return L; }, get sel() { return sel; }, get ro() { return ro; }, store, build, scene, shapeBoxes, imgs, find, deep, walk, count, sheet, closeSheet, toast, saveFile, opt, esc, fileName, mTitle, loadImgs, FF, compactMap, packMap, unpack};
+window.MM = {get map() { return map; }, get L() { return L; }, get sel() { return sel; }, get ro() { return ro; }, store, build, scene, shapeBoxes, imgs, find, deep, walk, count, sheet, closeSheet, toast, saveFile, opt, esc, fileName, mTitle, loadImgs, FF, compactMap, packMap, unpack, bk: {autoSnap, listSnaps, listTrash, openBackup, mergeBackup, dirBackup, onLeave, get dir() { return bkDir; }}};
 try { navigator.storage?.persist?.(); } catch (x) {}
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 11;
+const APPV = 12;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();
@@ -2310,7 +2479,7 @@ if ('serviceWorker' in navigator && isSecureContext) {
 new ResizeObserver(() => { if (view === 'map' && L.size) apply(); }).observe(main);
 if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (ed) { placeEd(); keepEdVisible(); } });
 const boot = async () => {
-  gcAssets();
+  gcAssets(); initDir(); setTimeout(autoSnap, 4000); listTrash();
   await loadImgs(map);
   render(); fit();
   if (!(await openShared())) showHome();

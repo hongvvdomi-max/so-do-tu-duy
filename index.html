@@ -56,6 +56,7 @@
   <div class="wrap">
     <div class="htop"><button class="ib" id="hMenu" aria-label="Thư mục và sơ đồ"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>Sơ đồ tư duy</h1></div>
     <div class="target"><span>Thư mục</span><div class="chips" id="target"></div></div>
+    <div class="bkn" id="bk" hidden></div>
     <div class="hgrid">
       <div class="hl">
         <p class="sub" id="saveTo"></p>
@@ -66,10 +67,10 @@
         <div class="hbh"><h2 id="hfT"></h2><span id="hfN"></span><button class="ib" id="hfAct" aria-label="Đổi tên hoặc xóa thư mục"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button></div>
         <input id="hq" type="search" placeholder="Tìm sơ đồ trong mọi thư mục" autocomplete="off" enterkeyhint="search">
         <div class="mlist" id="recent"></div>
-        <div class="hbtns"><button class="b" id="hImp2"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Từ dàn ý</button><button class="b" id="hBackup">Sao lưu tất cả</button><label class="b" for="file">Mở file sao lưu</label></div>
+        <div class="hbtns"><button class="b" id="hImp2"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Từ dàn ý</button><button class="b" id="hBackup">Sao lưu và khôi phục</button><label class="b" for="file">Mở file sao lưu</label></div>
       </div>
     </div>
-    <p class="note">Dữ liệu lưu ngay trên máy này. Thỉnh thoảng nên sao lưu để phòng mất máy.</p>
+    <p class="note">Sơ đồ lưu ngay trên máy này và tự lưu một bản mỗi lần thoát app. Thỉnh thoảng nên sao lưu ra file và cất lên iCloud, Google Drive hoặc Zalo.</p>
   </div>
 </section>
 
@@ -82,7 +83,7 @@
     <div class="fbar" id="fbar" hidden><span id="fname"></span><button id="fRen">Đổi tên</button><button id="fDel">Xóa thư mục</button></div>
     <div class="dacts"><button class="b" id="dNew"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Sơ đồ mới</button><button class="b" id="hImp"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Từ dàn ý</button></div>
     <div class="dlist" id="mlist"></div>
-    <div class="dfoot"><button class="b" id="dBackup">Sao lưu tất cả</button><label class="b" for="file">Mở file sao lưu</label></div>
+    <div class="dfoot"><button class="b" id="dBackup">Sao lưu, khôi phục</button><label class="b" for="file">Mở file sao lưu</label></div>
     <p class="ver" id="ver"></p>
   </div>
 </aside>

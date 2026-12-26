@@ -292,3 +292,16 @@ nav.bar .cnt.mute{color:var(--mute);font-weight:500;font-size:12px;white-space:n
 #list{padding-top:66px}
 @media(min-width:1000px){#list{padding-top:18px}}
 .linkbox{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-height:none;word-break:normal}
+/* Sao lưu */
+.bkn{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin:10px 0 4px;padding:10px 12px;border-radius:12px;background:#fff4e5;border:1px solid #f3d3a5;font-size:14.5px;line-height:1.4}
+.bkn span{flex:1 1 220px}
+.bkn .b{min-height:38px;padding:0 14px;font-size:14px}
+.bkd{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.bkd b{display:block;font-size:15px}
+.bkd small{display:block;color:var(--mute);font-size:13.5px;line-height:1.45;margin-top:3px}
+.bkd .btns{margin-top:10px}
+.trow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.trow .t{flex:1;min-width:0;font-size:15px;overflow:hidden;text-overflow:ellipsis}
+.trow .t small{display:block;color:var(--mute);font-size:12.5px}
+.trow .b{min-height:38px;padding:0 12px;font-size:14px}
+#shB label.b{display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
