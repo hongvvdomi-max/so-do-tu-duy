@@ -2188,23 +2188,31 @@ async function saveFile(f) {
 /* ================= Chép link (chỉ xem) ================= */
 const b64u = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const ub64 = s => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/')); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+// Link gọn: mã ô và mã hình đổi thành số ngắn, ô viết dạng mảng [mã, chữ, thuộc tính, con]
+function compactMap(m) {
+  const ids = new Map(); let k = 0; const nid = id => { if (!ids.has(id)) ids.set(id, (k++).toString(36)); return ids.get(id); };
+  walk(m.root, n => nid(n.id)); for (const s of m.shapes || []) nid(s.id);
+  const cn = n => { const {id, text, children, img, files, ...rest} = n; const o = [ids.get(id), text]; const has = Object.keys(rest).length; if (has || children.length) o.push(has ? rest : 0); if (children.length) o.push(children.map(cn)); return o; };
+  const p = {r: cn(m.root), l: m.layout}; if (m.shapes && m.shapes.length) p.s = m.shapes; if (m.check) p.c = 1;
+  return JSON.stringify(p).replace(/"([a-z0-9]{6,12})"/g, (x, id) => ids.has(id) ? '"' + ids.get(id) + '"' : x);
+}
+const unNode = a => { const n = {id: a[0], text: a[1], children: (a[3] || []).map(unNode)}; if (a[2]) Object.assign(n, a[2]); return n; };
 async function packMap(m) {
-  const r = deep(m.root); walk(r, n => { delete n.img; delete n.files; });
-  const json = JSON.stringify({r, l: m.layout, s: m.shapes, c: !!m.check});
-  const enc = new TextEncoder().encode(json);
-  if (window.CompressionStream) { const cs = new Blob([enc]).stream().pipeThrough(new CompressionStream('deflate-raw')); return 'z' + b64u(new Uint8Array(await new Response(cs).arrayBuffer())); }
-  return 'j' + b64u(enc);
+  const enc = new TextEncoder().encode(compactMap(m));
+  if (window.CompressionStream) { const cs = new Blob([enc]).stream().pipeThrough(new CompressionStream('deflate-raw')); return 'y' + b64u(new Uint8Array(await new Response(cs).arrayBuffer())); }
+  return 'x' + b64u(enc);
 }
 async function unpack(s) {
   const k = s[0], u = ub64(s.slice(1));
-  const bytes = k === 'z' ? new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()) : u;
+  const bytes = k === 'z' || k === 'y' ? new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()) : u;
   const j = JSON.parse(new TextDecoder().decode(bytes));
+  if (Array.isArray(j.r)) j.r = unNode(j.r);
   return migrate({id: 'shared', root: j.r, layout: j.l || 'balanced', shapes: j.s || [], check: !!j.c, updated: 0});
 }
 $('#bShare').addEventListener('click', async () => {
   const link = location.origin + location.pathname + '#v=' + await packMap(map);
   const hasImg = (() => { let x = false; walk(map.root, n => { if (n.img || (n.files && n.files.length)) x = true; }); return x; })();
-  sheet('Link chỉ xem', `<p class="hint" style="margin-top:0">Ai có link này đều mở xem được sơ đồ, không sửa được. Sơ đồ được nén ngay trong link nên không cần tài khoản.${hasImg ? ' Ảnh và tệp đính kèm không đi kèm link.' : ''}</p><div class="linkbox">${esc(link)}</div><div class="btns"><button class="b pri" data-a="copy">Sao chép link</button>${navigator.share ? '<button class="b" data-a="share">Chia sẻ…</button>' : ''}<button class="b" data-close>Đóng</button></div><p class="hint">Độ dài link: ${link.length.toLocaleString('vi-VN')} ký tự.</p>`, async a => {
+  sheet('Link chỉ xem', `<p class="hint" style="margin-top:0">Ai có link này đều mở xem được sơ đồ, không sửa được. Sơ đồ được nén ngay trong link nên không cần tài khoản.${hasImg ? ' Ảnh và tệp đính kèm không đi kèm link.' : ''}</p><div class="linkbox" title="${esc(link)}">${esc(link.replace(/^https?:\/\//, '').slice(0, 70))}…</div><div class="btns"><button class="b pri" data-a="copy">Sao chép link</button>${navigator.share ? '<button class="b" data-a="share">Chia sẻ…</button>' : ''}<button class="b" data-close>Đóng</button></div>`, async a => {
     if (a === 'copy') { try { await navigator.clipboard.writeText(link); toast('Đã sao chép link'); closeSheet(); } catch (x) { toast('Trình duyệt chặn sao chép, hãy dùng Chia sẻ'); } }
     if (a === 'share') { try { await navigator.share({title: mTitle(map), url: link}); closeSheet(); } catch (x) {} }
   });
@@ -2240,7 +2248,7 @@ async function gcAssets() {
 }
 
 /* ================= Khởi động ================= */
-window.MM = {get map() { return map; }, get L() { return L; }, get sel() { return sel; }, get ro() { return ro; }, store, build, scene, shapeBoxes, imgs, find, deep, walk, count, sheet, closeSheet, toast, saveFile, opt, esc, fileName, mTitle, loadImgs, FF};
+window.MM = {get map() { return map; }, get L() { return L; }, get sel() { return sel; }, get ro() { return ro; }, store, build, scene, shapeBoxes, imgs, find, deep, walk, count, sheet, closeSheet, toast, saveFile, opt, esc, fileName, mTitle, loadImgs, FF, compactMap, packMap, unpack};
 try { navigator.storage?.persist?.(); } catch (x) {}
 /* Nút "Cài lên màn hình chính": chỉ ở màn hình đầu, ẩn khi app đã mở từ biểu tượng */
 let instEv = null;
@@ -2262,7 +2270,7 @@ $('#hInst').addEventListener('click', async () => {
 });
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 9;
+const APPV = 10;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();
