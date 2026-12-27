@@ -54,22 +54,22 @@
 
 <section id="home" aria-label="Màn hình chính">
   <div class="wrap">
-    <div class="htop"><button class="ib" id="hMenu" aria-label="Thư mục và sơ đồ"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>Sơ đồ tư duy</h1></div>
-    <div class="target"><span>Thư mục</span><div class="chips" id="target"></div></div>
-    <div class="bkn" id="bk" hidden></div>
-    <div class="hgrid">
-      <div class="hl">
-        <p class="sub" id="saveTo"></p>
-        <div class="tpl main" id="tpl"></div>
-        <div class="tpl more" id="tpl2"></div>
-      </div>
-      <div class="hr" id="hB">
-        <div class="hbh"><h2 id="hfT"></h2><span id="hfN"></span><button class="ib" id="hfAct" aria-label="Đổi tên hoặc xóa thư mục"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button></div>
-        <input id="hq" type="search" placeholder="Tìm sơ đồ trong mọi thư mục" autocomplete="off" enterkeyhint="search">
-        <div class="mlist" id="recent"></div>
-        <div class="hbtns"><button class="b" id="hImp2"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Từ dàn ý</button><button class="b" id="hBackup">Sao lưu và khôi phục</button></div>
-      </div>
+    <div class="hhead">
+      <button class="ib" id="hMenu" aria-label="Thư mục và sơ đồ"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <div class="brand"><img src="icons/icon-192.png" alt="" width="34" height="34"><h1>Sơ đồ tư duy</h1></div>
+      <label class="hsearch"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="hq" type="search" placeholder="Tìm trong mọi sơ đồ" autocomplete="off" enterkeyhint="search"></label>
+      <button class="hbk" id="hBackup"><svg class="i" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9.5a4 4 0 0 1 0 8.5"/><path d="M12 12v8M9 15l3-3 3 3"/></svg><span>Sao lưu</span></button>
     </div>
+    <div class="bkn" id="bk" hidden></div>
+    <section class="hsec">
+      <div class="hsh"><h2>Tạo sơ đồ mới</h2><p id="saveTo"></p></div>
+      <div class="tplrow"><div id="tpl"></div><button class="tcard imp" id="hImp2"><span class="tv"><svg viewBox="0 0 160 100"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M52 30h56M64 46h44M64 60h40M52 76h56" opacity=".55"/><circle cx="56" cy="46" r="2" fill="currentColor"/><circle cx="56" cy="60" r="2" fill="currentColor"/></g></svg></span><b>Từ dàn ý</b></button></div>
+    </section>
+    <section class="hsec">
+      <div class="hsh"><h2 id="hfT">Sơ đồ của bạn</h2><span id="hfN"></span></div>
+      <div class="ftabs" id="ftabs"><div class="fseg" id="target"></div><button class="ib" id="hfAct" aria-label="Đổi tên hoặc xóa thư mục"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button></div>
+      <div class="mgrid" id="recent"></div>
+    </section>
     <p class="note">Sơ đồ lưu ngay trên máy này và tự lưu một bản mỗi lần thoát app. Thỉnh thoảng nên sao lưu ra file và cất lên iCloud, Google Drive hoặc Zalo.</p>
   </div>
 </section>

@@ -877,7 +877,7 @@ function edit(id, fresh) {
   sel = id; ssel = null; clearMulti(); multiOn = false;
   if (drawOn) { drawOn = false; tool = 'select'; polyDraft = null; draft = null; }
   const lk = look(o);
-  ed = {kind: 'node', id, fresh, before: snapState(), orig: o.n.text};
+  ed = {kind: 'node', id, fresh, before: snapState(), orig: o.n.text, chain: chainNext}; chainNext = false;
   edEl.style.font = fontStr(o.st.w, o.st.s, o.st.it); edEl.style.lineHeight = o.st.lh + 'px';
   edEl.style.maxWidth = o.st.mw + 'px'; edEl.style.color = colr(lk.text); edEl.style.textAlign = lk.ta;
   edEl.style.textDecoration = lk.u ? 'underline' : 'none';
@@ -931,6 +931,12 @@ function placeEd() {
   }
   edEl.style.transform = `translate(${vw.x + x * vw.k}px,${vw.y + y * vw.k}px) scale(${vw.k})`;
 }
+// Ô mới sinh ra do bấm Enter mà chưa gõ gì, rồi thoát (Esc, chạm ra ngoài): bỏ ô đó
+let chainNext = false;
+function dropEmptyChain(f) {
+  const i = f.p.children.indexOf(f.n); f.p.children.splice(i, 1); hist.pop();
+  sel = (f.p.children[i - 1] || f.p.children[i] || f.p).id; save();
+}
 function endEdit(cancel, keep) {
   if (!ed) return;
   const e = ed; ed = null; edOv = null; if (!keep) edEl.hidden = true;
@@ -938,7 +944,8 @@ function endEdit(cancel, keep) {
   edEl.textContent = '';
   if (e.kind === 'node') {
     const f = find(e.id);
-    if (f && !cancel) {
+    if (f && !cancel && e.chain && e.fresh && f.p && !f.s && (!v || !e.typed)) dropEmptyChain(f);
+    else if (f && !cancel) {
       const t = v || 'Ý tưởng mới';
       if (t !== f.n.text) { if (!e.fresh) { hist.push(e.before); fut = []; } f.n.text = t; save(); }
     }
@@ -964,7 +971,7 @@ function enterNext() {
   }
   if (f.s) return endEdit();
   endEdit(false, true);
-  addNode(f.p ? 'after' : 'child');
+  chainNext = true; addNode(f.p ? 'after' : 'child'); chainNext = false;
   if (!ed) { edEl.hidden = true; render(); }
 }
 edEl.addEventListener('keydown', e => {
@@ -1022,13 +1029,14 @@ function editList(id, fresh) {
   sel = id; render();
   const r = listEl.querySelector(`[data-id="${id}"] .tx`); if (!r) return;
   const f = find(id);
-  ed = {kind: 'list', id, fresh, before: snapState()};
+  ed = {kind: 'list', id, fresh, before: snapState()}; const chain = chainNext; chainNext = false;
   plain(r); r.focus(); selectAll(r);
   r.scrollIntoView({block: 'nearest'});
   let typed = false; r.oninput = () => { typed = true; };
   const done = cancel => {
     if (!ed || ed.kind !== 'list') return;
     ed = null; r.removeAttribute('contenteditable');
+    if (chain && fresh && f && f.p && !f.s && (!typed || !readText(r).trim())) { dropEmptyChain(f); render(); return; }
     const v = readText(r).trim() || 'Ý tưởng mới';
     if (!cancel && f && v !== f.n.text) { if (!fresh) { hist.push(snapState()); fut = []; hist[hist.length - 1] = snapState(); } f.n.text = v; save(); }
     render();
@@ -1930,15 +1938,14 @@ addEventListener('keydown', e => {
 
 /* ================= Màn hình chính và nhiều sơ đồ ================= */
 const TPLSVG = {
-  right: '<rect x="14" y="44" width="34" height="14" rx="5" fill="#16181c"/><path d="M48 51C62 51 60 24 74 24M48 51H74M48 51C62 51 60 78 74 78" stroke="#e5484d" stroke-width="2.2" fill="none"/><rect x="74" y="18" width="30" height="12" rx="4" fill="#e5484d"/><rect x="74" y="45" width="30" height="12" rx="4" fill="#30a46c"/><rect x="74" y="72" width="30" height="12" rx="4" fill="#0090ff"/><path d="M104 24h12M104 78h12" stroke="#0090ff" stroke-width="1.6"/><rect x="116" y="19" width="26" height="10" rx="3" fill="none" stroke="#e5484d" stroke-width="1.4"/><rect x="116" y="73" width="26" height="10" rx="3" fill="none" stroke="#0090ff" stroke-width="1.4"/>',
-  left: '<rect x="112" y="44" width="34" height="14" rx="5" fill="#16181c"/><path d="M112 51C98 51 100 24 86 24M112 51H86M112 51C98 51 100 78 86 78" stroke="#e5484d" stroke-width="2.2" fill="none"/><rect x="56" y="18" width="30" height="12" rx="4" fill="#e5484d"/><rect x="56" y="45" width="30" height="12" rx="4" fill="#30a46c"/><rect x="56" y="72" width="30" height="12" rx="4" fill="#0090ff"/><path d="M56 24H44M56 78H44" stroke="#0090ff" stroke-width="1.6"/><rect x="18" y="19" width="26" height="10" rx="3" fill="none" stroke="#e5484d" stroke-width="1.4"/><rect x="18" y="73" width="26" height="10" rx="3" fill="none" stroke="#0090ff" stroke-width="1.4"/>',
-  balanced: '<rect x="62" y="44" width="36" height="14" rx="5" fill="#16181c"/><path d="M98 51C110 51 108 36 118 36M98 51C110 51 108 66 118 66M62 51C50 51 52 36 42 36M62 51C50 51 52 66 42 66M80 44V26M80 58V76" stroke="#6e56cf" stroke-width="2" fill="none"/><rect x="118" y="30" width="28" height="11" rx="4" fill="#e5484d"/><rect x="118" y="61" width="28" height="11" rx="4" fill="#f76b15"/><rect x="14" y="30" width="28" height="11" rx="4" fill="#30a46c"/><rect x="14" y="61" width="28" height="11" rx="4" fill="#0090ff"/><rect x="66" y="14" width="28" height="11" rx="4" fill="#6e56cf"/><rect x="66" y="76" width="28" height="11" rx="4" fill="#d6409f"/>',
-  down: '<rect x="62" y="12" width="36" height="14" rx="5" fill="#16181c"/><path d="M80 26C80 38 34 34 34 48M80 26V48M80 26C80 38 126 34 126 48" stroke="#6e56cf" stroke-width="2" fill="none"/><rect x="20" y="48" width="28" height="12" rx="4" fill="#e5484d"/><rect x="66" y="48" width="28" height="12" rx="4" fill="#30a46c"/><rect x="112" y="48" width="28" height="12" rx="4" fill="#0090ff"/><path d="M34 60C34 70 24 68 24 76M34 60C34 70 44 68 44 76M126 60V76" stroke="#8b8d98" stroke-width="1.4" fill="none"/><rect x="14" y="76" width="20" height="9" rx="3" fill="none" stroke="#e5484d" stroke-width="1.3"/><rect x="36" y="76" width="20" height="9" rx="3" fill="none" stroke="#e5484d" stroke-width="1.3"/><rect x="116" y="76" width="20" height="9" rx="3" fill="none" stroke="#0090ff" stroke-width="1.3"/>',
-  org: '<rect x="62" y="12" width="36" height="14" rx="2" fill="#16181c"/><path d="M80 26V36H34V48M80 36V48M80 36H126V48" stroke="#8b8d98" stroke-width="1.6" fill="none"/><rect x="20" y="48" width="28" height="12" rx="2" fill="#e5484d"/><rect x="66" y="48" width="28" height="12" rx="2" fill="#30a46c"/><rect x="112" y="48" width="28" height="12" rx="2" fill="#0090ff"/><path d="M34 60V68H24V76M34 68H44V76M126 60V76" stroke="#8b8d98" stroke-width="1.4" fill="none"/><rect x="14" y="76" width="20" height="9" rx="2" fill="none" stroke="#e5484d" stroke-width="1.3"/><rect x="36" y="76" width="20" height="9" rx="2" fill="none" stroke="#e5484d" stroke-width="1.3"/><rect x="116" y="76" width="20" height="9" rx="2" fill="none" stroke="#0090ff" stroke-width="1.3"/>'
+  right: '<rect x="14" y="44" width="34" height="14" rx="5" style="fill:var(--root)"/><path d="M48 51C62 51 60 24 74 24M48 51H74M48 51C62 51 60 78 74 78" stroke="#e5484d" stroke-width="2.2" fill="none"/><rect x="74" y="18" width="30" height="12" rx="4" fill="#e5484d"/><rect x="74" y="45" width="30" height="12" rx="4" fill="#30a46c"/><rect x="74" y="72" width="30" height="12" rx="4" fill="#0090ff"/><path d="M104 24h12M104 78h12" stroke="#0090ff" stroke-width="1.6"/><rect x="116" y="19" width="26" height="10" rx="3" fill="none" stroke="#e5484d" stroke-width="1.4"/><rect x="116" y="73" width="26" height="10" rx="3" fill="none" stroke="#0090ff" stroke-width="1.4"/>',
+  left: '<rect x="112" y="44" width="34" height="14" rx="5" style="fill:var(--root)"/><path d="M112 51C98 51 100 24 86 24M112 51H86M112 51C98 51 100 78 86 78" stroke="#e5484d" stroke-width="2.2" fill="none"/><rect x="56" y="18" width="30" height="12" rx="4" fill="#e5484d"/><rect x="56" y="45" width="30" height="12" rx="4" fill="#30a46c"/><rect x="56" y="72" width="30" height="12" rx="4" fill="#0090ff"/><path d="M56 24H44M56 78H44" stroke="#0090ff" stroke-width="1.6"/><rect x="18" y="19" width="26" height="10" rx="3" fill="none" stroke="#e5484d" stroke-width="1.4"/><rect x="18" y="73" width="26" height="10" rx="3" fill="none" stroke="#0090ff" stroke-width="1.4"/>',
+  balanced: '<rect x="62" y="44" width="36" height="14" rx="5" style="fill:var(--root)"/><path d="M98 51C110 51 108 36 118 36M98 51C110 51 108 66 118 66M62 51C50 51 52 36 42 36M62 51C50 51 52 66 42 66M80 44V26M80 58V76" stroke="#6e56cf" stroke-width="2" fill="none"/><rect x="118" y="30" width="28" height="11" rx="4" fill="#e5484d"/><rect x="118" y="61" width="28" height="11" rx="4" fill="#f76b15"/><rect x="14" y="30" width="28" height="11" rx="4" fill="#30a46c"/><rect x="14" y="61" width="28" height="11" rx="4" fill="#0090ff"/><rect x="66" y="14" width="28" height="11" rx="4" fill="#6e56cf"/><rect x="66" y="76" width="28" height="11" rx="4" fill="#d6409f"/>',
+  down: '<rect x="62" y="12" width="36" height="14" rx="5" style="fill:var(--root)"/><path d="M80 26C80 38 34 34 34 48M80 26V48M80 26C80 38 126 34 126 48" stroke="#6e56cf" stroke-width="2" fill="none"/><rect x="20" y="48" width="28" height="12" rx="4" fill="#e5484d"/><rect x="66" y="48" width="28" height="12" rx="4" fill="#30a46c"/><rect x="112" y="48" width="28" height="12" rx="4" fill="#0090ff"/><path d="M34 60C34 70 24 68 24 76M34 60C34 70 44 68 44 76M126 60V76" stroke="#8b8d98" stroke-width="1.4" fill="none"/><rect x="14" y="76" width="20" height="9" rx="3" fill="none" stroke="#e5484d" stroke-width="1.3"/><rect x="36" y="76" width="20" height="9" rx="3" fill="none" stroke="#e5484d" stroke-width="1.3"/><rect x="116" y="76" width="20" height="9" rx="3" fill="none" stroke="#0090ff" stroke-width="1.3"/>',
+  org: '<rect x="62" y="12" width="36" height="14" rx="2" style="fill:var(--root)"/><path d="M80 26V36H34V48M80 36V48M80 36H126V48" stroke="#8b8d98" stroke-width="1.6" fill="none"/><rect x="20" y="48" width="28" height="12" rx="2" fill="#e5484d"/><rect x="66" y="48" width="28" height="12" rx="2" fill="#30a46c"/><rect x="112" y="48" width="28" height="12" rx="2" fill="#0090ff"/><path d="M34 60V68H24V76M34 68H44V76M126 60V76" stroke="#8b8d98" stroke-width="1.4" fill="none"/><rect x="14" y="76" width="20" height="9" rx="2" fill="none" stroke="#e5484d" stroke-width="1.3"/><rect x="36" y="76" width="20" height="9" rx="2" fill="none" stroke="#e5484d" stroke-width="1.3"/><rect x="116" y="76" width="20" height="9" rx="2" fill="none" stroke="#0090ff" stroke-width="1.3"/>'
 };
-const tplCard = (id, name, sub, on) => `<button data-tpl="${id}" class="${on ? 'on' : ''}"><svg viewBox="0 0 160 100">${TPLSVG[id]}</svg><span><b>${name}</b><small>${sub}</small></span></button>`;
-$('#tpl').innerHTML = LAYS.slice(0, 2).map(l => tplCard(l[0], l[1], l[2])).join('');
-$('#tpl2').innerHTML = LAYS.slice(2).map(l => tplCard(l[0], l[1], l[2])).join('');
+const tplCard = (id, name, sub) => `<button class="tcard" data-tpl="${id}" title="${sub}"><span class="tv"><svg viewBox="0 0 160 100">${TPLSVG[id]}</svg></span><b>${name}</b></button>`;
+$('#tpl').innerHTML = LAYS.map(l => tplCard(l[0], l[1], l[2])).join('');
 let fsel = 'all';
 const fname = id => store.folders.find(f => f.id === id)?.name;
 const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
@@ -1957,6 +1964,24 @@ function initFolders() {
 }
 const fallbackFolder = skip => (store.folders.find(f => f.id !== skip && norm(f.name) === 'khac') || store.folders.find(f => f.id !== skip)).id;
 initFolders();
+// Ảnh thu nhỏ của chính sơ đồ, nhớ lại theo lần sửa cuối
+const thumbC = new Map();
+function thumb(m) {
+  const k = m.id + ':' + m.updated + ':' + m.layout; if (thumbC.has(k)) return thumbC.get(k);
+  let out = '';
+  try {
+    const r = build(m), B = {...r.B};
+    const sb = shapeBoxes(m, r.L, {}); for (const b of Object.values(sb)) { B.x0 = Math.min(B.x0, b.x); B.y0 = Math.min(B.y0, b.y); B.x1 = Math.max(B.x1, b.x + b.w); B.y1 = Math.max(B.y1, b.y + b.h); }
+    const pd = 30, w = B.x1 - B.x0 + pd * 2, h = B.y1 - B.y0 + pd * 2;
+    out = `<svg viewBox="${B.x0 - pd} ${B.y0 - pd} ${w} ${h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${toSVG(scene(m, r.L, {}), {})}</svg>`;
+  } catch (x) {}
+  if (thumbC.size > 200) thumbC.clear();
+  thumbC.set(k, out); return out;
+}
+function mapCard(m, hit, showF) {
+  const meta = hit ? '<span class="hit">Có ý: ' + esc(hit.slice(0, 40)) + '</span>' : `${count(m.root)} ý · ${fmtT(m.updated)}`;
+  return `<div class="mcard${m.pin ? ' pin' : ''}"><button class="mth" data-open="${m.id}" tabindex="-1" aria-hidden="true">${thumb(m)}</button><div class="mmeta"><button class="mt" data-open="${m.id}"><b>${m.pin ? '<span class="pin">Ghim</span>' : ''}${esc(mTitle(m))}</b><small>${showF ? esc(fname(m.folder)) + ' · ' : ''}${meta}</small></button><button class="ib" data-act="${m.id}" aria-label="Thao tác với sơ đồ"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button></div></div>`;
+}
 function mapRow(m, hit, showF) {
   const meta = hit ? '<span class="hit">Có ý: ' + esc(hit.slice(0, 40)) + '</span>' : `${count(m.root)} ý · ${fmtT(m.updated)}`;
   return `<div class="mrow${m.id === map.id && !ro ? ' on' : ''}"><button class="row" data-open="${m.id}"><span class="t"><b>${m.pin ? '<span class="pin">Ghim</span>' : ''}${esc(mTitle(m))}</b><small>${showF ? '<span class="fn">' + esc(fname(m.folder)) + '</span> · ' : ''}<span class="lay">${LAYN[m.layout]}</span> · ${meta}</small></span></button><button class="ib" data-act="${m.id}" aria-label="Thao tác với sơ đồ"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button></div>`;
@@ -1968,14 +1993,14 @@ function drawHome() {
   if (!fname(store.target)) store.target = store.folders[0].id;
   bkBanner();
   const all = Object.values(store.maps), cnt = f => all.filter(m => m.folder === f).length, cur = store.target;
-  $('#target').innerHTML = store.folders.map(f => `<button data-t="${f.id}" class="${cur === f.id ? 'on' : ''}">${esc(f.name)} <small>${cnt(f.id)}</small></button>`).join('') + '<button data-t="add" class="add">+ Thư mục</button>';
-  $('#saveTo').innerHTML = 'Chọn mẫu để tạo sơ đồ mới. Sơ đồ mới sẽ lưu vào: <b>' + esc(fname(cur)) + '</b>';
+  $('#target').innerHTML = store.folders.map(f => `<button data-t="${f.id}" class="${cur === f.id ? 'on' : ''}">${esc(f.name)}<small>${cnt(f.id)}</small></button>`).join('') + '<button data-t="add" class="add" aria-label="Thêm thư mục">+ Thư mục</button>';
+  $('#saveTo').innerHTML = 'Lưu vào thư mục <b>' + esc(fname(cur)) + '</b>';
   const q = norm($('#hq').value.trim()), hits = {};
   let ms;
-  if (q) { ms = searchMaps(all, q, hits); $('#hfT').textContent = 'Kết quả tìm kiếm'; $('#hfN').textContent = ms.length + ' sơ đồ'; $('#hfAct').hidden = true; }
-  else { ms = all.filter(m => m.folder === cur); $('#hfT').textContent = fname(cur); $('#hfN').textContent = ms.length + ' sơ đồ'; $('#hfAct').hidden = false; }
+  if (q) { ms = searchMaps(all, q, hits); $('#hfT').textContent = 'Kết quả tìm kiếm'; $('#hfN').textContent = ms.length + ' sơ đồ'; $('#ftabs').hidden = true; }
+  else { ms = all.filter(m => m.folder === cur); $('#hfT').textContent = 'Sơ đồ của bạn'; $('#hfN').textContent = ''; $('#ftabs').hidden = false; }
   ms.sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.updated - a.updated);
-  $('#recent').innerHTML = ms.length ? ms.map(m => mapRow(m, hits[m.id], !!q)).join('') : `<p class="empty">${q ? 'Không tìm thấy sơ đồ nào' : 'Thư mục này chưa có sơ đồ. Chọn một mẫu để tạo sơ đồ đầu tiên.'}</p>`;
+  $('#recent').innerHTML = ms.length ? ms.map(m => mapCard(m, hits[m.id], !!q)).join('') : `<p class="empty">${q ? 'Không tìm thấy sơ đồ nào' : 'Thư mục này chưa có sơ đồ. Chọn một mẫu để tạo sơ đồ đầu tiên.'}</p>`;
 }
 function drawDrawer() {
   if (fsel !== 'all' && !fname(fsel)) fsel = 'all';
@@ -2008,7 +2033,6 @@ function blankMap(layout, text = 'Chủ đề chính') { return {id: rid(), root
 function addMap(m) { migrate(m); if (!fname(m.folder)) m.folder = fname(store.target) ? store.target : fallbackFolder(); store.maps[m.id] = m; m.updated = Date.now(); saveLocal(); openMap(m.id); }
 const tplClick = e => { const b = e.target.closest('[data-tpl]'); if (!b) return; const m = blankMap(b.dataset.tpl); addMap(m); setView('map'); fit(); edit(m.root.id, true); toast('Đã tạo trong thư mục ' + fname(m.folder)); };
 $('#tpl').addEventListener('click', tplClick);
-$('#tpl2').addEventListener('click', tplClick);
 $('#bHome').addEventListener('click', openDrawer);
 $('#hMenu').addEventListener('click', openDrawer);
 $('#hq').addEventListener('input', drawHome);
@@ -2460,7 +2484,7 @@ window.MM = {get map() { return map; }, get L() { return L; }, get sel() { retur
 try { navigator.storage?.persist?.(); } catch (x) {}
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 16;
+const APPV = 17;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();
