@@ -45,6 +45,10 @@ Sơ đồ chỉ nằm trong trình duyệt của máy. Xóa dữ liệu trình d
 
 Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v16`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.
 
+## Sơ đồ soạn sẵn trong kho
+
+Đặt dàn ý vào `so-do/ten-so-do.md` (dòng đầu `# Chủ đề chính`, mỗi dòng sau một ý, thụt 2 dấu cách là cấp con), rồi mở `https://hongvvdomi-max.github.io/so-do-tu-duy/#m=ten-so-do`. Người mở bấm **Lưu vào sơ đồ của tôi** để có bản riêng sửa được. Kho công khai, không ghi giá vốn hay thông tin khách.
+
 ## App tính điện mặt trời
 
 Đã chuyển sang repo [tinh-dien](https://github.com/hongvvdomi-max/tinh-dien), mở tại https://hongvvdomi-max.github.io/tinh-dien/. Thư mục `tinh-dien/` ở đây chỉ còn trang chuyển hướng cho link cũ.

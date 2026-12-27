@@ -1998,7 +1998,7 @@ function closeDrawer() { $('#drawer').hidden = true; }
 function openMap(id) {
   if (ed) endEdit();
   closeDrawer();
-  if (location.hash.startsWith('#v=')) history.replaceState(null, '', location.pathname);
+  if (/^#[vm]=/.test(location.hash)) history.replaceState(null, '', location.pathname);
   map = migrate(store.maps[id]); store.cur = id; saveLocal(); ro = false;
   sel = map.root.id; ssel = null; hist = []; fut = []; drawOn = false; tool = 'select'; polyDraft = null;
   $('#home').hidden = true; loadImgs(map).then(() => render());
@@ -2239,10 +2239,16 @@ $('#bShare').addEventListener('click', async () => {
 });
 let homeMap = null;
 async function openShared() {
-  const h = location.hash; if (!h.startsWith('#v=')) return false;
+  const h = location.hash, file = /^#m=([a-z0-9-]+)$/.exec(h); if (!file && !h.startsWith('#v=')) return false;
   try {
-    const m = await unpack(h.slice(3));
-    homeMap = map; map = m; ro = true; sel = m.root.id; ssel = null; hist = []; fut = []; drawOn = false;
+    // #m=ten: sơ đồ soạn sẵn dạng dàn ý trong thư mục so-do/ của kho này. #v=...: sơ đồ nằm trọn trong link.
+    let m;
+    if (file) {
+      const res = await fetch('so-do/' + file[1] + '.md', {cache: 'no-store'}); if (!res.ok) throw 0;
+      m = {id: 'shared', root: parseOutline(await res.text()), layout: 'balanced', shapes: [], updated: 0};
+    } else m = await unpack(h.slice(3));
+    homeMap = map; map = m;
+    if (file) { const w = {R: 0, L: 0}; m.root.children.forEach(k => { k.side = w.L < w.R ? 'L' : 'R'; w[k.side] += count(k) + 1; }); } ro = true; sel = m.root.id; ssel = null; hist = []; fut = []; drawOn = false;
     $('#home').hidden = true; view = 'map'; listEl.hidden = true; svg.style.visibility = ''; render(); fit(); return true;
   } catch (x) { toast('Link chia sẻ bị hỏng hoặc không đầy đủ'); history.replaceState(null, '', location.pathname); return false; }
 }
@@ -2252,7 +2258,7 @@ $('#bnSave').addEventListener('click', () => {
   store.maps[m.id] = m; saveLocal(); openMap(m.id); toast('Đã lưu vào sơ đồ của bạn');
 });
 $('#bnClose').addEventListener('click', leaveShared);
-addEventListener('hashchange', () => { if (location.hash.startsWith('#v=')) openShared(); });
+addEventListener('hashchange', () => { if (/^#[vm]=/.test(location.hash)) openShared(); });
 
 /* ================= Sao lưu ================= */
 const p2 = n => String(n).padStart(2, '0');
@@ -2454,7 +2460,7 @@ window.MM = {get map() { return map; }, get L() { return L; }, get sel() { retur
 try { navigator.storage?.persist?.(); } catch (x) {}
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 15;
+const APPV = 16;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();

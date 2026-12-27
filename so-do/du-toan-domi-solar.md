@@ -1,0 +1,64 @@
+# App Dự toán Domi Solar
+- 1. Dự toán
+  - Nhập vào
+    - Loại hình: nhà ở, kinh doanh, sản xuất
+    - Tiền điện mỗi tháng, hoặc kWh
+    - Nơi lắp: 34 tỉnh thành, hiện giờ nắng và kWh/kWp
+    - Điện dùng ban ngày: thanh kéo, nhà ở mặc định 45%
+    - Nguồn điện: 1 pha hoặc 3 pha
+    - Pin lưu trữ, kWh
+    - Diện tích mái: chỉ báo đủ hay thiếu, không đổi kết quả
+  - Công thức
+    - Tiền điện đổi ra kWh theo biểu giá EVN
+    - Công suất = kWh cả năm ÷ sản lượng 1 kWp tại tỉnh
+    - Vốn = phần cố định + đơn giá × kWp + pin
+    - Tiết kiệm = hóa đơn cũ trừ hóa đơn mới, chỉ tính điện tự dùng
+    - Từ 12 triệu trở lên vẫn cùng công thức, không ngắt quãng
+  - Cách chọn công suất
+    - Phủ hóa đơn: làm ra bằng điện dùng cả tháng
+    - Nhanh hoàn vốn: hệ nhỏ hơn, tự dùng nhiều hơn
+  - Kết quả
+    - kWp, số tấm, m² mái cần
+    - Vốn tham khảo, tiết kiệm, năm hoàn vốn
+    - Biểu đồ hóa đơn trước và sau
+- 2. Hiệu quả dự án
+  - Lấy từ tab 1
+    - Vốn, sản lượng, tiết kiệm, bán điện dư
+  - Tính thêm
+    - Dòng tiền 25 năm
+    - Hoàn vốn, IRR, NPV
+    - Giá điện tự làm ra, đ/kWh
+    - Bảo trì và suy giảm tấm pin
+  - Ba kịch bản
+    - Thận trọng
+    - Cơ sở
+    - Thuận lợi
+- 3. Thiết kế chi tiết
+  - Lấy từ tab 1 và 2
+    - kWp, số pha, pin, loại hình
+  - Nhập điều kiện thật
+    - Chiều ngang, chiều dốc, hướng từng mặt mái
+    - Loại mái, chừa mép, vật cản
+    - Khoảng cách từ mái tới inverter
+    - Khoảng cách từ inverter tới tủ điện
+  - Máy tự tính
+    - Xếp tấm: dọc hay ngang, lấy cách được nhiều hơn
+    - Chọn inverter, tỷ lệ DC/AC
+    - Chia string theo điện áp nóng, lạnh
+    - Dây DC, dây AC theo dòng và sụt áp
+    - Aptomat, tiếp địa
+  - Xuất ra
+    - Sơ đồ xếp tấm, sơ đồ đấu nối
+    - Bảng khối lượng, chép sang Excel
+    - Sơ đồ tư duy của từng công trình
+    - Trả số tấm thật về tab 1 và 2
+- Số liệu nền
+  - Giá điện: QĐ 2892/QĐ-BCT, từ 01/11/2026
+  - Sản lượng: PVout 2026 của EVN, từng tháng
+  - Thuế GTGT: 8% tới hết 2026, sau đó 10%
+  - Thiết bị: datasheet JA Solar, Solis
+  - Định mức vốn: sửa trong Cài đặt
+- Việc tiếp theo
+  - Anh Hồng duyệt định mức vốn theo giá Domi
+  - Kỹ sư điện kiểm tab 3 bằng một công trình thật
+  - Đưa app lên mạng, nhúng vào domisolar.com
