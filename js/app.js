@@ -1945,7 +1945,8 @@ const TPLSVG = {
   org: '<rect x="62" y="12" width="36" height="14" rx="2" style="fill:var(--root)"/><path d="M80 26V36H34V48M80 36V48M80 36H126V48" stroke="#8b8d98" stroke-width="1.6" fill="none"/><rect x="20" y="48" width="28" height="12" rx="2" fill="#e5484d"/><rect x="66" y="48" width="28" height="12" rx="2" fill="#30a46c"/><rect x="112" y="48" width="28" height="12" rx="2" fill="#0090ff"/><path d="M34 60V68H24V76M34 68H44V76M126 60V76" stroke="#8b8d98" stroke-width="1.4" fill="none"/><rect x="14" y="76" width="20" height="9" rx="2" fill="none" stroke="#e5484d" stroke-width="1.3"/><rect x="36" y="76" width="20" height="9" rx="2" fill="none" stroke="#e5484d" stroke-width="1.3"/><rect x="116" y="76" width="20" height="9" rx="2" fill="none" stroke="#0090ff" stroke-width="1.3"/>'
 };
 const tplCard = (id, name, sub) => `<button class="tcard" data-tpl="${id}" title="${sub}"><span class="tv"><svg viewBox="0 0 160 100">${TPLSVG[id]}</svg></span><b>${name}</b></button>`;
-$('#tpl').innerHTML = LAYS.map(l => tplCard(l[0], l[1], l[2])).join('');
+// Màn hình đầu: 4 mẫu hay dùng. Bố cục Tổ chức vẫn chọn được trong menu ⋯ của sơ đồ
+$('#tpl').innerHTML = LAYS.filter(l => l[0] !== 'org').map(l => tplCard(l[0], l[1], l[2])).join('');
 let fsel = 'all';
 const fname = id => store.folders.find(f => f.id === id)?.name;
 const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase();
@@ -2484,7 +2485,7 @@ window.MM = {get map() { return map; }, get L() { return L; }, get sel() { retur
 try { navigator.storage?.persist?.(); } catch (x) {}
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 17;
+const APPV = 18;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();
