@@ -564,7 +564,7 @@ function itemSVG(it) {
 }
 function toGroups(items, op) {
   const out = []; let cur = null, buf = '';
-  const close = () => { if (cur === null) return; const id = cur.split(':').pop(); const fade = op.fade && op.fade.has(id); const tr = op.dragT && cur === 'n:' + op.dragT.id ? ` transform="translate(${op.dragT.dx},${op.dragT.dy})"` : ''; out.push([cur, `<g data-g="${cur}"${fade ? ' class="fade"' : ''}${tr}>${buf}</g>`]); buf = ''; };
+  const close = () => { if (cur === null) return; const id = cur.split(':').pop(); const fade = op.fade && op.fade.has(id) && !cur.startsWith('s:'); const tr = op.dragT && cur === 'n:' + op.dragT.id ? ` transform="translate(${op.dragT.dx},${op.dragT.dy})"` : ''; out.push([cur, `<g data-g="${cur}"${fade ? ` class="${op.hide ? 'ghost0' : 'fade'}"` : ''}${tr}>${buf}</g>`]); buf = ''; };
   for (const it of items) { if (it.g !== cur) { close(); cur = it.g; } buf += itemSVG(it); }
   close();
   return out;
@@ -595,11 +595,13 @@ function render() {
   for (const id of [...msel.s]) if (!shapeById(id)) msel.s.delete(id);
   if (selCount() === 1) normSel();
   if (view === 'map') {
-    const r = build(map); L = r.L; B = r.B;
+    const vm = drag && drag.pv ? drag.pv : map;
+    const r = build(vm); L = r.L; B = r.B;
     const op = {ui: 1, sel: ssel || isMulti() ? null : sel, sels: isMulti() ? msel.n : null, drop: dropId, edit: ed && ed.kind === 'node' ? ed.id : null, editS: ed && ed.kind === 'shape' ? ed.id : null, edSize: ed && ed.kind === 'shape' ? ed.size : null, check: map.check, ro};
-    if (drag) { op.fade = drag.skip; op.dragT = {id: drag.id, dx: drag.dx, dy: drag.dy}; }
-    const items = scene(map, L, op);
-    patchWorld(toGroups(items, op));
+    if (drag) { op.fade = drag.skip; if (drag.pv && !(drag.tgt && !drag.tgt.child)) op.hide = 1; }
+    const items = scene(vm, L, op), gs = toGroups(items, op);
+    if (drag) gs.push(...dragLayer());
+    patchWorld(gs);
     apply();
   } else renderList();
   header();
@@ -1215,14 +1217,90 @@ svg.addEventListener('pointermove', e => {
   }
   if (g.t === 'pan') { vw.x = g.vx + dx; vw.y = g.vy + dy; apply(); }
   else if (g.t === 'drag') {
-    drag.dx = dx / vw.k; drag.dy = dy / vw.k;
-    let over = null; for (const o of L.values()) if (!drag.skip.has(o.n.id) && !o.isSum && w.x > o.x - 8 && w.x < o.x + o.w + 8 && w.y > o.y - 8 && w.y < o.y + o.h + 8) over = o.n.id;
-    dropId = over; renderSoon();
+    drag.dx = dx / vw.k; drag.dy = dy / vw.k; drag.w = w;
+    const t = dropTarget(w), key = t ? [t.pid, t.child ? 1 : 0, t.before, t.after, t.side].join('|') : '';
+    // Chỉ dàn lại sơ đồ khi đổi khe chèn; thả vào ô hay ra chỗ trống thì giữ nguyên để các ô không chạy dưới tay
+    if (key !== drag.key) { drag.key = key; drag.tgt = t; if (t && !t.child) drag.pv = previewMap(t, w); dropId = t && t.child ? t.pid : null; }
+    renderSoon();
   } else if (g.t === 'move') { for (const [i, o] of g.orig) moveShape(shapeById(i), o, w.x - g.w0.x, w.y - g.w0.y); renderSoon(); }
   else if (g.t === 'handle') { dragHandle(shapeById(ssel), g.orig, g.H, w); renderSoon(); }
   else if (g.t === 'draw' || g.t === 'draw2') { const p = snapPt(w.x, w.y, tool === 'arrow'); draft.x1 = p.x; draft.y1 = p.y; draft.att1 = p.att; g.moved = true; drawUI(); }
 });
-function startDrag(id) { g.t = 'drag'; clearMulti(); sel = id; ssel = null; const skip = new Set(); walk(find(id).n, n => { skip.add(n.id); }); drag = {id, dx: 0, dy: 0, skip}; render(); }
+function startDrag(id) {
+  g.t = 'drag'; clearMulti(); sel = id; ssel = null;
+  const skip = new Set(); walk(find(id).n, n => { skip.add(n.id); });
+  // bản sao của ô (không kèm nhánh con) để vẽ chạy theo tay
+  const o = L.get(id), its = scene(map, L, {check: map.check}).filter(it => it.g && !it.g.startsWith('e:') && it.g.split(':').pop() === id);
+  drag = {id, dx: 0, dy: 0, skip, box: {x: o.x, y: o.y, w: o.w, h: o.h}, color: o.color, html: its.map(itemSVG).join(''), key: '', tgt: null, pv: null};
+  render();
+}
+const inBox = (w, o, m) => w.x > o.x - m && w.x < o.x + o.w + m && w.y > o.y - m && w.y < o.y + o.h + m;
+// Tìm chỗ thả: trùng lên một ô thì làm con ô đó; vào khe giữa hai ô cùng cấp thì chèn vào giữa
+function dropTarget(w) {
+  const skip = drag.skip;
+  // giữ chỗ thả đang chọn khi tay vẫn ở trong ô đó (tránh nhảy qua lại do các ô dịch ra nhường chỗ)
+  if (drag.tgt) {
+    if (drag.tgt.child) { const P = L.get(drag.tgt.pid); if (P && inBox(w, P, 4)) return drag.tgt; }
+    else { const gh = L.get(drag.id); if (gh && drag.pv && inBox(w, gh, 4)) return drag.tgt; }
+  }
+  for (const o of L.values()) if (!skip.has(o.n.id) && !o.isSum && inBox(w, o, 2)) return {pid: o.n.id, child: true};
+  const lay = map.layout || 'balanced';
+  let best = null, bd = 1e9;
+  for (const o of L.values()) {
+    if (skip.has(o.n.id) || o.isSum || o.n.collapsed) continue;
+    const kids = o.kids.filter(k => !skip.has(k.n.id) && !k.isSum); if (!kids.length) continue;
+    const groups = new Map();
+    for (const k of kids) { const sd = o.d === 0 && lay === 'balanced' ? (k.n.side || 'R') : '-'; if (!groups.has(sd)) groups.set(sd, []); groups.get(sd).push(k); }
+    for (const [sd, ks] of groups) {
+      const ax = sd === 'U' || sd === 'D' || ((lay === 'down' || lay === 'org') && o.d === 0) ? 'x' : 'y', cr = ax === 'y' ? 'x' : 'y', sz = ax === 'y' ? 'h' : 'w', cz = ax === 'y' ? 'w' : 'h';
+      ks.sort((a, b) => a[ax] - b[ax]);
+      const c0 = Math.min(...ks.map(k => k[cr])) - 24, c1 = Math.max(...ks.map(k => k[cr] + k[cz])) + 24;
+      if (w[cr] < c0 || w[cr] > c1) continue;
+      const mid = k => k[ax] + k[sz] / 2;
+      for (let i = 0; i <= ks.length; i++) {
+        const a0 = i === 0 ? ks[0][ax] - 40 : mid(ks[i - 1]), a1 = i === ks.length ? ks[i - 1][ax] + ks[i - 1][sz] + 40 : mid(ks[i]);
+        if (w[ax] < a0 || w[ax] > a1) continue;
+        const d = Math.abs(w[cr] - (c0 + c1) / 2);
+        if (d < bd) { bd = d; best = {pid: o.n.id, before: i < ks.length ? ks[i].n.id : null, after: i === ks.length ? ks[i - 1].n.id : null, side: sd !== '-' ? sd : null}; }
+      }
+    }
+  }
+  return best;
+}
+// Đặt ô vào chỗ thả trong một bản sơ đồ (bản xem trước hoặc bản thật)
+function placeDrop(m, id, t, w) {
+  const fr = findIn(m.root, id), to = findIn(m.root, t.pid); if (!fr || !to || !fr.p) return false;
+  fr.p.children.splice(fr.p.children.indexOf(fr.n), 1);
+  if (fr.p.sums) fr.p.sums = fr.p.sums.filter(s => s.a !== id && s.b !== id);
+  const ch = to.n.children;
+  if (t.child) {
+    if (!to.p && m.layout === 'balanced') { const o = L.get(t.pid) || {x: w.x, y: w.y, w: 0, h: 0}, ddx = w.x - (o.x + o.w / 2), ddy = w.y - (o.y + o.h / 2); fr.n.side = Math.abs(ddx) > Math.abs(ddy) ? (ddx > 0 ? 'R' : 'L') : (ddy > 0 ? 'D' : 'U'); }
+    else delete fr.n.side;
+    ch.push(fr.n); to.n.collapsed = false;
+  } else {
+    let i = t.before ? ch.findIndex(c => c.id === t.before) : ch.findIndex(c => c.id === t.after) + 1; if (i < 0) i = ch.length;
+    ch.splice(i, 0, fr.n);
+    if (t.side) fr.n.side = t.side; else if (to.p) delete fr.n.side;
+  }
+  return true;
+}
+function findIn(root, id) { let r = null; walk(root, (n, p) => { if (n.id === id) { r = {n, p}; return false; } }); return r; }
+function previewMap(t, w) { const m = deep(map); return placeDrop(m, drag.id, t, w) ? m : null; }
+// Ô đang kéo chạy theo tay, kèm đường nối từ ô cha (nét đứt khi chưa có chỗ thả)
+function dragLayer() {
+  const b = drag.box, x = b.x + drag.dx, y = b.y + drag.dy, out = [];
+  const pid = drag.tgt ? drag.tgt.pid : find(drag.id)?.p?.id, P = pid && L.get(pid);
+  if (P && !(drag.tgt && !drag.pv)) {
+    const pc = {x: P.x + P.w / 2, y: P.y + P.h / 2}, nc = {x: x + b.w / 2, y: y + b.h / 2};
+    let d;
+    if (Math.abs(nc.x - pc.x) >= Math.abs(nc.y - pc.y)) { const s = nc.x > pc.x ? 1 : -1, x0 = pc.x + s * P.w / 2, x1 = nc.x - s * b.w / 2, m = (x0 + x1) / 2; d = `M${x0} ${pc.y}C${m} ${pc.y} ${m} ${nc.y} ${x1} ${nc.y}`; }
+    else { const s = nc.y > pc.y ? 1 : -1, y0 = pc.y + s * P.h / 2, y1 = nc.y - s * b.h / 2, m = (y0 + y1) / 2; d = `M${pc.x} ${y0}C${pc.x} ${m} ${nc.x} ${m} ${nc.x} ${y1}`; }
+    const col = (P.d === 0 ? drag.color : P.color) || 'var(--ink)';
+    out.push(['dragE', `<path d="${d}" style="fill:none;stroke:${col};stroke-width:2.4;stroke-linecap:round${drag.tgt ? '' : ';stroke-dasharray:6 5;opacity:.6'}"/>`]);
+  }
+  out.push(['dragN', `<g class="dragf" transform="translate(${drag.dx},${drag.dy})">${drag.html}</g>`]);
+  return out;
+}
 function cancelGesture() {
   if (g) clearTimeout(g.timer);
   if (g && (g.t === 'move' || g.t === 'handle')) { snapMark = null; commit(); }
@@ -1240,15 +1318,11 @@ function up(e) {
   if (gg.t === 'drag') {
     const d = drag; drag = null; const over = dropId; dropId = null;
     if (gg.lpDrag && ok && Math.hypot(e.clientX - gg.x, e.clientY - gg.y) < 10) { render(); return openCtx(gg.G, e.clientX, e.clientY); }
-    if (over && ok) {
-      const f = find(d.id), t = find(over);
-      if (f && t && !t.s && f.p !== t.n) {
-        snap(); f.p.children.splice(f.p.children.indexOf(f.n), 1);
-        if (f.p.sums) f.p.sums = f.p.sums.filter(s => s.a !== f.n.id && s.b !== f.n.id);
-        if (t.d === 0 && map.layout === 'balanced') { const o = L.get(t.n.id), wq = toW(e.clientX, e.clientY), ddx = wq.x - (o.x + o.w / 2), ddy = wq.y - (o.y + o.h / 2); f.n.side = Math.abs(ddx) > Math.abs(ddy) ? (ddx > 0 ? 'R' : 'L') : (ddy > 0 ? 'D' : 'U'); }
-        else delete f.n.side;
-        t.n.children.push(f.n); t.n.collapsed = false; commit(); toast('Đã chuyển vào “' + t.n.text.slice(0, 30) + '”'); return;
-      }
+    if (d && d.tgt && ok) {
+      const t = d.tgt, to = find(t.pid), before = JSON.stringify(map.root);
+      snap();
+      if (placeDrop(map, d.id, t, toW(e.clientX, e.clientY)) && JSON.stringify(map.root) !== before) { commit(); if (t.child) toast('Đã chuyển vào “' + to.n.text.slice(0, 30) + '”'); return; }
+      hist.pop();
     }
     render(); return;
   }
@@ -1284,7 +1358,7 @@ function up(e) {
   if (nodeKinds.includes(kind) || kind === 'tg') { clearMulti(); if (drawOn) { drawOn = false; tool = 'select'; polyDraft = null; } }
   if (kind === 'tg') { if (!ro) fold(id); else { const f = find(id); f.n.collapsed = !f.n.collapsed; render(); } return; }
   if (kind === 'ck') { if (!ro) toggleDone(id); return; }
-  if (kind === 'bd') { sel = id; ssel = null; render(); const t = gg.G.split(':')[1]; return t === 'note' ? openNote() : t === 'link' ? openLink() : openFiles(); }
+  if (kind === 'bd') { sel = id; ssel = null; render(); const t = gg.G.split(':')[1]; if (t === 'note' && gg.mouse) { const el = world.querySelector(`[data-g="bd:note:${id}"]`); if (el) { ntShow(id, el); ntTa.focus(); return; } } return t === 'note' ? openNote() : t === 'link' ? openLink() : openFiles(); }
   if (kind === 'ic') { sel = id; ssel = null; render(); if (!ro) openIcons(); return; }
   if (kind === 'n') {
     if (lastTap.id === id && now - lastTap.t < 380) { lastTap = {id: null, t: 0}; if (find(id)?.n.img && gg.w0 && L.get(id) && gg.w0.y < L.get(id).y + L.get(id).st.py + L.get(id).imgH) return viewImg(); return edit(id); }
@@ -1425,6 +1499,51 @@ function openNote() {
   });
   $('#nTa').value = f.n.note || '';
 }
+// Ghi chú nổi: di chuột vào biểu tượng ghi chú thì hiện, bấm vào để sửa, tự lưu, chuột ra ngoài thì ẩn
+const ntip = document.createElement('div'); ntip.id = 'ntip'; ntip.hidden = true;
+ntip.innerHTML = '<textarea rows="1" spellcheck="false" placeholder="Viết ghi chú…"></textarea>';
+document.body.appendChild(ntip);
+const ntTa = ntip.firstChild;
+let ntId = null, ntHideT = 0, ntSnap = false, ntSaveT = 0;
+const ntFit = () => { ntTa.style.height = 'auto'; ntTa.style.height = Math.min(ntTa.scrollHeight, 320) + 'px'; };
+function ntShow(id, el) {
+  clearTimeout(ntHideT);
+  if (ntId === id && !ntip.hidden) return;
+  ntSave(); const f = find(id); if (!f || !f.n.note) return;
+  ntId = id; ntSnap = false; ntTa.value = f.n.note; ntTa.readOnly = ro; ntip.classList.toggle('ro', ro);
+  ntip.hidden = false; ntFit();
+  const r = el.getBoundingClientRect(), W = innerWidth, H = innerHeight, w = ntip.offsetWidth, h = ntip.offsetHeight;
+  let x = r.left - 8, y = r.bottom + 8; if (y + h > H - 8) y = Math.max(8, r.top - h - 8);
+  ntip.style.left = Math.max(8, Math.min(x, W - w - 8)) + 'px'; ntip.style.top = y + 'px';
+}
+function ntSave() {
+  clearTimeout(ntSaveT); if (!ntId || ro) return;
+  const f = find(ntId); if (!f) return;
+  const v = ntTa.value.replace(/\s+$/, '');
+  if ((f.n.note || '') === v) return;
+  if (!ntSnap) { snap(); ntSnap = true; }
+  if (v) f.n.note = v; else delete f.n.note;
+  save();
+}
+function ntHide(now) {
+  clearTimeout(ntHideT);
+  const go = () => { if (ntip.hidden) return; ntSave(); if (document.activeElement === ntTa) ntTa.blur(); ntip.hidden = true; ntId = null; if (ntSnap) { ntSnap = false; render(); } };
+  if (now) go(); else ntHideT = setTimeout(go, 220);
+}
+ntTa.addEventListener('input', () => { ntFit(); clearTimeout(ntSaveT); ntSaveT = setTimeout(ntSave, 400); });
+ntTa.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); ntHide(true); } });
+ntip.addEventListener('pointerenter', () => clearTimeout(ntHideT));
+ntip.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') ntHide(); });
+svg.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse' || e.buttons || g) return;
+  const el = e.target.closest && e.target.closest('[data-g^="bd:note:"]');
+  if (el) ntShow(el.dataset.g.split(':').pop(), el);
+  else if (!ntip.hidden) ntHide();
+});
+svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !ntip.hidden) ntHide(); });
+svg.addEventListener('pointerdown', () => { if (!ntip.hidden) ntHide(true); }, true);
+svg.addEventListener('wheel', () => { if (!ntip.hidden) ntHide(true); }, {passive: true});
+addEventListener('pagehide', () => ntSave());
 const goodUrl = u => { const v = u.trim(); if (!v) return ''; return /^[a-z][\w+.-]*:/i.test(v) ? v : 'https://' + v; };
 function openLink() {
   const f = find(sel); if (!f) return;
@@ -1874,13 +1993,16 @@ function openCtx(G, cx, cy) {
   } else {
     h = cRow('bg-text', 'Thêm chữ tại đây') + cRow('bg-draw', drawOn ? 'Tắt vẽ hình' : 'Vẽ hình') + '<hr>' + cRow('bg-fit', 'Vừa màn hình') + cRow('bg-open', 'Mở hết nhánh') + cRow('bg-l1', 'Thu về cấp 1') + '<hr>' + cRow('bg-exp', 'Xuất PDF / PNG');
   }
-  ctxEl.innerHTML = h; ctxEl.hidden = false;
+  ctxEl.innerHTML = h; ctxEl.hidden = false; ctxAtT = Date.now();
   const W = innerWidth, H = innerHeight, w = ctxEl.offsetWidth, hh = ctxEl.offsetHeight;
   ctxEl.style.left = Math.max(6, Math.min(e.clientX, W - w - 6)) + 'px'; ctxEl.style.top = Math.max(6, Math.min(e.clientY, H - hh - 6)) + 'px';
 }
 ctxEl.addEventListener('contextmenu', e => e.preventDefault());
+// Nhả tay sau khi giữ lâu, trình duyệt có thể sinh thêm một cú bấm trúng ngay dòng đầu menu: bỏ qua
+let ctxAtT = 0;
 ctxEl.addEventListener('click', e => {
   const a = e.target.closest('[data-c]')?.dataset.c; if (!a) return;
+  if (Date.now() - ctxAtT < 350) return;
   closeCtx();
   if (a.startsWith('m-')) return ctxMulti(a);
   if (a.startsWith('s-')) return shapeAct(a.slice(2));
@@ -2481,11 +2603,11 @@ async function gcAssets() {
 }
 
 /* ================= Khởi động ================= */
-window.MM = {get map() { return map; }, get L() { return L; }, get sel() { return sel; }, get ro() { return ro; }, store, build, scene, shapeBoxes, imgs, find, deep, walk, count, sheet, closeSheet, toast, saveFile, opt, esc, fileName, mTitle, loadImgs, FF, compactMap, packMap, unpack, bk: {autoSnap, listSnaps, listTrash, openBackup, mergeBackup, dirBackup, onLeave, get dir() { return bkDir; }}};
+window.MM = {get map() { return map; }, commit, render, get L() { return L; }, get sel() { return sel; }, get ro() { return ro; }, store, build, scene, shapeBoxes, imgs, find, deep, walk, count, sheet, closeSheet, toast, saveFile, opt, esc, fileName, mTitle, loadImgs, FF, compactMap, packMap, unpack, bk: {autoSnap, listSnaps, listTrash, openBackup, mergeBackup, dirBackup, onLeave, get dir() { return bkDir; }}};
 try { navigator.storage?.persist?.(); } catch (x) {}
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 18;
+const APPV = 19;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();

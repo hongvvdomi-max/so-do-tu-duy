@@ -19,7 +19,9 @@ App vẽ sơ đồ tư duy gọn nhẹ, chạy trên iPhone, Android và máy t�
 
 ## Trong một sơ đồ
 
-- Chạm một ý để chọn, chạm 2 lần để sửa chữ. Giữ ngón tay rồi kéo thả vào ý khác để đổi nhánh cha.
+- Chạm một ý để chọn, chạm 2 lần để sửa chữ.
+- **Kéo thả ý** (máy tính: bấm giữ chuột rồi kéo; iPad, điện thoại: giữ ngón tay một chút rồi kéo): ô và đường nối chạy theo tay. Kéo vào khe giữa hai ý cùng cấp thì các ý dịch ra nhường chỗ, thả là chèn vào đó. Kéo đè lên một ý khác (ý đó viền cam) thì thành ý con của nó. Thả ra chỗ trống thì không đổi gì. Hoàn tác được.
+- **Ghi chú nổi** (máy tính): di chuột vào biểu tượng ghi chú trên ô thì ghi chú hiện ngay cạnh, bấm vào để sửa, tự lưu, đưa chuột ra ngoài là ẩn. Trên iPad, điện thoại chạm vào biểu tượng để mở ghi chú.
 - **Định dạng**: bảng sát lề phải, có kiểu mẫu, các thẻ Chữ, Nền, Viền & hình ô. Thay đổi hiện ngay. "Dùng kiểu này cho ý mới" để các ý thêm sau dùng chung kiểu.
 - **Chọn nhiều**: trên máy tính, iPad có bàn phím giữ Shift (hoặc Ctrl, Cmd) rồi bấm. Trên điện thoại bấm nút **Chọn nhiều**, chạm từng ô, xong bấm **Xong**. Chọn nhiều ô rồi bấm **Ngoặc** để ngoặc chung (các ý phải cùng một nhánh cha).
 - **Chuột phải** (máy tính) hoặc **giữ lâu rồi nhả tay** (iPad, điện thoại) trên ô, hình hoặc nền trống: hiện menu lệnh của đối tượng đó. Giữ lâu rồi kéo một ý thì đổi nhánh cha.
@@ -43,7 +45,7 @@ Sơ đồ chỉ nằm trong trình duyệt của máy. Xóa dữ liệu trình d
 
 ## Cập nhật app
 
-Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v19`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.
+Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v20`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.
 
 ## Sơ đồ soạn sẵn trong kho
 
