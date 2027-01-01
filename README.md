@@ -28,7 +28,9 @@ App vẽ sơ đồ tư duy gọn nhẹ, chạy trên iPhone, Android và máy t�
 - Gõ chữ: Enter sang ngay ý cùng cấp mới (ở ý trung tâm là ý con), Tab là ý con, Shift+Enter xuống dòng. Enter ở ô trống mới tạo thì bỏ ô đó. Esc lần 1 thoát gõ, lần 2 bỏ chọn. Đang gõ chạm ra ngoài là bỏ chọn luôn.
 - Chạm ra chỗ trống là bỏ chọn hết. Khi không chọn gì, thanh dưới có: Thêm ý, Vẽ hình, Mở hết, Thu cấp 1. Hoàn tác, làm lại ở góc trên bên trái.
 - **Vẽ**: chữ nhật, hình tròn, mũi tên, ghi chú có đuôi: chạm điểm đầu rồi chạm điểm cuối, hoặc giữ và kéo. Đa giác: chạm từng đỉnh. Chữ: chạm một lần. Chạm vào hình để chọn, kéo để di chuyển. Chạm vào ý thì tự về chế độ sơ đồ.
-- Xóa: nút Xóa, menu chuột phải, hoặc phím Delete trên máy tính (phím xóa lùi không xóa ô, để gõ tiếng Việt không bị mất ô).
+- Xóa: nút Xóa, menu chuột phải, phím Delete, hoặc **Command + Delete**, **Shift + Delete** trên máy Mac (phím xóa lùi đơn lẻ không xóa ô, để gõ tiếng Việt không bị mất ô).
+- **Biểu tượng**: di chuột vào một ô (hoặc chọn ô) thì có ngôi sao nhỏ ở góc trên bên phải, bấm vào là mở bảng Biểu tượng. Ô có từ 2 biểu tượng trở lên thì biểu tượng xếp thành cột.
+- **Lọc theo biểu tượng**: khi sơ đồ có ô gắn biểu tượng, cuối thanh công cụ hiện 5 nút nhóm (Đánh dấu, Cảnh báo, Cấm hủy, Ưu tiên, Tiến độ) kèm số ô. Bấm một nhóm: các ô có biểu tượng trong nhóm được viền vàng, các ô khác nhạt còn 80%. Trong bảng nhỏ hiện ra chọn được từng biểu tượng riêng. Bấm lại nút nhóm hoặc "Bỏ lọc" để tắt.
 - **Danh sách**: dạng cây có nét nối, sửa ở đây thì sơ đồ đổi theo.
 - **Checklist**, **Chép link** (link chỉ xem, mặc định rút gọn qua is.gd, dự phòng v.gd; mất mạng hoặc lỗi thì dùng link đầy đủ chứa cả sơ đồ), **Xuất PDF, PNG** (PDF vector, phông tiếng Việt).
 
@@ -45,7 +47,7 @@ Sơ đồ chỉ nằm trong trình duyệt của máy. Xóa dữ liệu trình d
 
 ## Cập nhật app
 
-Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v20`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.
+Sửa tệp rồi tăng số phiên bản `V` trong `sw.js` (ví dụ `sodo-v21`) và số `APPV` trong `js/app.js`. App tự kiểm tra bản mới mỗi lần mở hoặc quay lại khi có mạng, rồi tự chuyển sang bản mới. Sơ đồ lưu trên máy, mất mạng vẫn mở và sửa được.
 
 ## Sơ đồ soạn sẵn trong kho
 

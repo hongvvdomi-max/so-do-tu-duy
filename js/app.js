@@ -155,10 +155,11 @@ function metrics(o, check) {
   else { lines = wrap(n.text, font, st.mw); tw = Math.max(8, textW(lines, font)); th = lines.length * st.lh; }
   const ck = check && o.d > 0 && !o.isSum ? 26 : 0;
   const ics = (n.icons || []).filter(k => ICONS[k]), isz = Math.round(st.s * 1.25);
-  const icw = ics.length ? ics.length * isz + (ics.length - 1) * 3 + 6 : 0;
+  // Từ 2 biểu tượng trở lên: xếp chồng thành cột bên trái chữ
+  const icw = ics.length ? isz + 6 : 0, ich = ics.length ? ics.length * isz + (ics.length - 1) * 3 : 0;
   const inds = []; if (n.note) inds.push('note'); if (n.link) inds.push('link'); if (n.files && n.files.length) inds.push('file');
   const indw = inds.length ? 6 + inds.length * 18 - 2 : 0;
-  const rowW = ck + icw + tw + indw, rowH = Math.max(th, ics.length ? isz : 0, ck ? 18 : 0);
+  const rowW = ck + icw + tw + indw, rowH = Math.max(th, ich, ck ? 18 : 0);
   let iw = 0, ih = 0;
   if (n.img && n.img.w) { const r = n.img.h / n.img.w; iw = Math.min(200, n.img.w); ih = iw * r; if (ih > 150) { ih = 150; iw = 150 / r; } }
   Object.assign(o, {font, lines, tw, th, ck, ics, isz, icw, inds, indw, rowW, rowH, iw, ih, imgH: iw ? ih + 8 : 0});
@@ -364,6 +365,7 @@ const togglePos = o => o.lk ? {x: o.x + 12, y: o.y + o.h + 10} : o.or === 'h' ? 
 
 function nodeItems(o, push, op) {
   const n = o.n, lk = look(o), gk = 'n:' + n.id, {x, y, w, h, st} = o;
+  if (op.ui && op.hiF && op.hiF.has(n.id)) push({t: 'p', c: rrC(x - 4, y - 4, w + 8, h + 8, (lk.shape === 'pill' ? h / 2 : st.r) + 4), s: '#f5b700', w: 2.5, ui: 1, g: gk});
   if (op.ui && (op.sel === n.id || (op.sels && op.sels.has(n.id)))) push({t: 'p', c: rrC(x - 5, y - 5, w + 10, h + 10, (lk.shape === 'pill' ? h / 2 : st.r) + 5), s: '@sel', w: 2.5, ui: 1, g: gk});
   if (op.ui && op.drop === n.id) push({t: 'p', c: rrC(x - 6, y - 6, w + 12, h + 12, st.r + 6), s: '#ff5a36', w: 3, ui: 1, g: gk});
   if (lk.shape === 'line') {
@@ -381,8 +383,7 @@ function nodeItems(o, push, op) {
     if (n.done) push({t: 'p', c: [['M', rx + 4.2, rc + .2], ['L', rx + 7.6, rc + 3.6], ['L', rx + 13.8, rc - 3.6]], s: '#ffffff', w: 2.2, cap: 'round', g: 'ck:' + n.id});
     rx += o.ck;
   }
-  o.ics.forEach(id => { iconItems(id, rx, rc - o.isz / 2, o.isz, 'ic:' + n.id, push); rx += o.isz + 3; });
-  if (o.ics.length) rx += 3;
+  if (o.ics.length) { let iy = rc - (o.ics.length * o.isz + (o.ics.length - 1) * 3) / 2; o.ics.forEach(id => { iconItems(id, rx, iy, o.isz, 'ic:' + n.id, push); iy += o.isz + 3; }); rx += o.isz + 6; }
   o.tx = rx; o.ty = rc - o.th / 2;
   if (!(op.edit === n.id)) {
     const tcol = op.check && n.done ? '@mute' : lk.text;
@@ -564,7 +565,7 @@ function itemSVG(it) {
 }
 function toGroups(items, op) {
   const out = []; let cur = null, buf = '';
-  const close = () => { if (cur === null) return; const id = cur.split(':').pop(); const fade = op.fade && op.fade.has(id) && !cur.startsWith('s:'); const tr = op.dragT && cur === 'n:' + op.dragT.id ? ` transform="translate(${op.dragT.dx},${op.dragT.dy})"` : ''; out.push([cur, `<g data-g="${cur}"${fade ? ` class="${op.hide ? 'ghost0' : 'fade'}"` : ''}${tr}>${buf}</g>`]); buf = ''; };
+  const close = () => { if (cur === null) return; const id = cur.split(':').pop(); const fade = op.fade && op.fade.has(id) && !cur.startsWith('s:'), dimF = op.dimF && !cur.startsWith('s:') && op.dimF.has(id); const tr = op.dragT && cur === 'n:' + op.dragT.id ? ` transform="translate(${op.dragT.dx},${op.dragT.dy})"` : ''; out.push([cur, `<g data-g="${cur}"${fade ? ` class="${op.hide ? 'ghost0' : 'fade'}"` : dimF ? ' class="dimF"' : ''}${tr}>${buf}</g>`]); buf = ''; };
   for (const it of items) { if (it.g !== cur) { close(); cur = it.g; } buf += itemSVG(it); }
   close();
   return out;
@@ -598,6 +599,7 @@ function render() {
     const vm = drag && drag.pv ? drag.pv : map;
     const r = build(vm); L = r.L; B = r.B;
     const op = {ui: 1, sel: ssel || isMulti() ? null : sel, sels: isMulti() ? msel.n : null, drop: dropId, edit: ed && ed.kind === 'node' ? ed.id : null, editS: ed && ed.kind === 'shape' ? ed.id : null, edSize: ed && ed.kind === 'shape' ? ed.size : null, check: map.check, ro};
+    const fs = icfSet(); if (fs) { op.dimF = new Set(); op.hiF = new Set(); walk(vm.root, n => { ((n.icons || []).some(k => fs.has(k)) ? op.hiF : op.dimF).add(n.id); }); }
     if (drag) { op.fade = drag.skip; if (drag.pv && !(drag.tgt && !drag.tgt.child)) op.hide = 1; }
     const items = scene(vm, L, op), gs = toGroups(items, op);
     if (drag) gs.push(...dragLayer());
@@ -616,6 +618,13 @@ function apply() {
 }
 const S = (x, y) => ({x: vw.x + x * vw.k, y: vw.y + y * vw.k});
 function plusH(x, y, h) { return `<g data-h="${h}"><circle cx="${x}" cy="${y}" r="20" fill="transparent"/><circle cx="${x}" cy="${y}" r="12.5" style="fill:var(--paper);stroke:var(--sel);stroke-width:1.8"/><path d="M${x - 5.5} ${y}H${x + 5.5}M${x} ${y - 5.5}V${y + 5.5}" style="stroke:var(--sel);stroke-width:2;stroke-linecap:round"/></g>`; }
+// Ngôi sao nhỏ ở góc trên bên phải ô: bấm là mở bảng Biểu tượng
+let hovId = null;
+function starH(o) {
+  const p = S(o.x + o.w, o.y), x = p.x + 1, y = p.y - 1, r = 6.2, ri = 2.7;
+  let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? ri : r; d += (i ? 'L' : 'M') + (x + rr * Math.cos(a)).toFixed(1) + ' ' + (y + rr * Math.sin(a)).toFixed(1); }
+  return `<g data-h="ico:${o.n.id}" class="starH"><title>Chèn biểu tượng</title><circle cx="${x}" cy="${y}" r="17" fill="transparent"/><circle cx="${x}" cy="${y}" r="11" style="fill:var(--paper);stroke:var(--line);stroke-width:1.2"/><path d="${d}Z" style="fill:#f5b700;stroke:#e0a100;stroke-width:.8;stroke-linejoin:round"/></g>`;
+}
 function nodeHandles(o) {
   const out = [], n = o.n, k = vw.k;
   if (o.isSum) return out;
@@ -663,8 +672,9 @@ function drawUI() {
       }
     } else if (!ro && !ed && !drag && sel && !multiOn && !(drawOn && tool !== 'select')) {
       const o = L.get(sel);
-      if (o) for (const [x, y, id] of nodeHandles(o)) h += plusH(x, y, id);
+      if (o) { for (const [x, y, id] of nodeHandles(o)) h += plusH(x, y, id); if (!o.isSum) h += starH(o); }
     }
+    if (!ro && !ed && !drag && hovId && hovId !== sel && !isMulti() && !multiOn && !(drawOn && tool !== 'select')) { const o = L.get(hovId); if (o && !o.isSum) h += starH(o); }
     if (draft) {
       const st = Object.assign({}, SDEF[draft.t] || {}, (store.sdef || {})[draft.t] || {}), dsh = 'fill:#6e56cf14;stroke:#6e56cf;stroke-width:2;stroke-dasharray:6 4';
       const a0 = S(draft.x0, draft.y0), a1 = S(draft.x1, draft.y1);
@@ -683,6 +693,53 @@ function drawUI() {
   }
   uiG.innerHTML = h;
 }
+/* Lọc theo biểu tượng: 5 nhóm chính; bấm nhóm là lọc cả nhóm, trong nhóm chọn được từng biểu tượng */
+const ICF = [['Đánh dấu', 'star'], ['Cảnh báo', 'warn'], ['Cấm, hủy', 'noent'], ['Ưu tiên', 'p1'], ['Tiến độ', 'g25']].map(([nm, rep]) => ({nm, rep, ids: (ICON_GROUPS.find(x => x[0] === nm) || [0, []])[1]}));
+let icF = null; // {mid, gi, ids: Set | null}
+const icfPop = document.createElement('div'); icfPop.id = 'icfPop'; icfPop.hidden = true; document.body.appendChild(icfPop);
+function icfSet() {
+  if (!icF || icF.mid !== map.id || view !== 'map') return null;
+  return icF.ids && icF.ids.size ? icF.ids : new Set(ICF[icF.gi].ids);
+}
+function icfCounts() {
+  const c = {}; walk(map.root, n => { for (const k of new Set(n.icons || [])) c[k] = (c[k] || 0) + 1; });
+  return c;
+}
+function icfSync() {
+  const el = $('#icf'), c = icfCounts(), gc = ICF.map(G => { let t = 0; walk(map.root, n => { if ((n.icons || []).some(k => G.ids.includes(k))) t++; }); return t; });
+  if (icF && (icF.mid !== map.id || !gc[icF.gi])) { icF = null; icfPop.hidden = true; }
+  const any = gc.some(Boolean);
+  el.hidden = !any || view !== 'map';
+  if (el.hidden) { icfPop.hidden = true; return; }
+  el.innerHTML = ICF.map((G, i) => `<button data-i="${i}" class="${icF && icF.gi === i ? 'on' : ''}" ${gc[i] ? '' : 'disabled'} title="Lọc: ${G.nm}${gc[i] ? ' · ' + gc[i] + ' ô' : ''}" aria-pressed="${!!(icF && icF.gi === i)}">${iconSVG(icF && icF.gi === i && icF.ids && icF.ids.size === 1 ? [...icF.ids][0] : G.rep, 20)}${gc[i] ? `<small>${gc[i]}</small>` : ''}</button>`).join('');
+  if (!icfPop.hidden) icfPopDraw(c);
+}
+function icfPopDraw(c = icfCounts()) {
+  if (!icF) { icfPop.hidden = true; return; }
+  const G = ICF[icF.gi], all = !icF.ids || !icF.ids.size;
+  icfPop.innerHTML = `<div class="ih">${G.nm}</div><div class="ir"><button data-k="*" class="all${all ? ' on' : ''}">Cả nhóm</button>${G.ids.map(k => `<button data-k="${k}" class="${!all && icF.ids.has(k) ? 'on' : ''}" ${c[k] ? '' : 'disabled'} title="${ICONS[k].n}">${iconSVG(k, 22)}${c[k] ? `<small>${c[k]}</small>` : ''}</button>`).join('')}</div><button class="off" data-k="-">Bỏ lọc</button>`;
+  const b = $('#icf').querySelector(`[data-i="${icF.gi}"]`);
+  icfPop.hidden = false;
+  if (b) { const r = b.getBoundingClientRect(), w = icfPop.offsetWidth; icfPop.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px'; icfPop.style.top = r.bottom + 8 + 'px'; }
+}
+$('#icf').addEventListener('click', e => {
+  const b = e.target.closest('button[data-i]'); if (!b) return;
+  const i = +b.dataset.i;
+  if (icF && icF.gi === i) { icF = null; icfPop.hidden = true; }
+  else { icF = {mid: map.id, gi: i, ids: null}; icfPop.hidden = false; }
+  render(); if (!icfPop.hidden) icfPopDraw();
+});
+icfPop.addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]'); if (!b || !icF) return;
+  const k = b.dataset.k;
+  if (k === '-') { icF = null; icfPop.hidden = true; }
+  else if (k === '*') icF.ids = null;
+  else { if (!icF.ids) icF.ids = new Set(); icF.ids.has(k) ? icF.ids.delete(k) : icF.ids.add(k); }
+  render(); if (icF) icfPopDraw();
+});
+addEventListener('pointerdown', e => { if (!icfPop.hidden && !e.target.closest('#icfPop,#icf')) icfPop.hidden = true; }, true);
+addEventListener('resize', () => { if (!icfPop.hidden) icfPopDraw(); });
+$('#strip').addEventListener('scroll', () => { if (!icfPop.hidden) icfPopDraw(); }, {passive: true});
 function header() {
   $('#ttlT').textContent = map.root.text.split('\n')[0] || 'Chưa đặt tên';
   $('#ttlS').textContent = ro ? 'Chỉ xem' : (map.sample ? 'Sơ đồ mẫu, cứ sửa thoải mái · ' : '') + LAYN[map.layout] + ' · ' + count(map.root) + ' ý';
@@ -694,6 +751,7 @@ function header() {
   $('#bDraw').disabled = view !== 'map' || ro;
   $('#vMap').classList.toggle('on', view === 'map'); $('#vList').classList.toggle('on', view === 'list');
   $('#zoom').hidden = view !== 'map';
+  icfSync();
   $('#banner').hidden = !ro; $('#ur').hidden = ro;
   const hint = $('#hint');
   let t = '';
@@ -1342,6 +1400,7 @@ function up(e) {
   if (gg.lp && !gg.H && !(drawOn && tool !== 'select')) return openCtx(gg.G, e.clientX, e.clientY);
   // chạm
   if (gg.H && !ro) {
+    if (gg.H.startsWith('ico:')) { const id = gg.H.slice(4); if (find(id)) { clearMulti(); sel = id; ssel = null; hovId = null; render(); fpSync(); openIcons(); } return; }
     if (gg.H.startsWith('side:') || ['child', 'before', 'after'].includes(gg.H)) return addNode(gg.H);
     return;
   }
@@ -1540,7 +1599,14 @@ svg.addEventListener('pointermove', e => {
   if (el) ntShow(el.dataset.g.split(':').pop(), el);
   else if (!ntip.hidden) ntHide();
 });
-svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !ntip.hidden) ntHide(); });
+svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !ntip.hidden) ntHide(); if (e.pointerType === 'mouse' && hovId) { hovId = null; drawUI(); } });
+svg.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse' || e.buttons || g || view !== 'map') return;
+  const hs = e.target.closest && e.target.closest('[data-h^="ico:"]');
+  let id = hs ? hs.dataset.h.slice(4) : null;
+  if (!id) { const G = e.target.closest && e.target.closest('[data-g]')?.dataset.g || ''; const k = G.split(':')[0]; if (['n', 'ic', 'bd', 'ck'].includes(k)) id = G.split(':').pop(); }
+  if (id !== hovId) { hovId = id; drawUI(); }
+});
 svg.addEventListener('pointerdown', () => { if (!ntip.hidden) ntHide(true); }, true);
 svg.addEventListener('wheel', () => { if (!ntip.hidden) ntHide(true); }, {passive: true});
 addEventListener('pagehide', () => ntSave());
@@ -2043,9 +2109,15 @@ addEventListener('keydown', e => {
   const k = e.key, mod = e.ctrlKey || e.metaKey;
   if (mod && k.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+  // Command + Delete hoặc Shift + Delete (phím delete của Mac) cũng xoá ô đang chọn
+  if (k === 'Backspace' && (e.metaKey || e.shiftKey) && !e.ctrlKey && !e.altKey && !ro && !e.isComposing && e.keyCode !== 229) {
+    if (isMulti() || ssel) { e.preventDefault(); if (isMulti()) delSelected(); else shapeAct('del'); return; }
+    if (sel) { e.preventDefault(); delNode(); return; }
+  }
   if (mod || ro) return;
   // Chỉ phím Delete mới xóa. Bỏ phím xóa lùi vì bộ gõ tiếng Việt tự gửi phím này khi gõ dấu.
   if (e.isComposing || k === 'Process' || e.keyCode === 229) return;
+  if (k === 'Escape' && !icfPop.hidden) { icfPop.hidden = true; return; }
   if (k === 'Escape') { closeCtx(); if (draft) { draft = null; snapMark = null; } else if (polyDraft) polyDraft = null; else if (isMulti() || multiOn) { clearMulti(); multiOn = false; } else if (fpOn) closeFP(); else if (ssel) ssel = null; else if (drawOn) { drawOn = false; tool = 'select'; } else sel = null; render(); return; }
   if (k === 'F2' && ssel) { e.preventDefault(); editShape(ssel); return; }
   if (k === 'Delete' && (isMulti() || ssel)) { e.preventDefault(); if (isMulti()) delSelected(); else shapeAct('del'); return; }
@@ -2607,7 +2679,7 @@ window.MM = {get map() { return map; }, commit, render, get L() { return L; }, g
 try { navigator.storage?.persist?.(); } catch (x) {}
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 19;
+const APPV = 20;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();

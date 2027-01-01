@@ -391,3 +391,23 @@ nav.bar .cnt.mute{color:var(--mute);font-weight:500;font-size:12px;white-space:n
 #ntip textarea:focus{background:var(--bg)}
 #ntip.ro textarea{cursor:default}
 @keyframes ntIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+/* Ngôi sao chèn biểu tượng ở góc ô */
+#ui .starH{cursor:pointer}
+#ui .starH:hover circle+circle{stroke:#e0a100}
+/* Lọc theo biểu tượng */
+.icf{display:flex;gap:2px;align-items:center;padding:3px;margin-left:4px;border:1px solid var(--line);border-radius:12px;background:var(--paper);flex:none}
+.icf button{position:relative;display:grid;place-items:center;width:38px;height:34px;border-radius:9px;background:none;border:0;padding:0}
+.icf button:hover:not(:disabled){background:var(--bg)}
+.icf button.on{background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.icf button:disabled{opacity:.3}
+.icf small,#icfPop small{position:absolute;right:2px;bottom:1px;font-size:9.5px;font-weight:600;color:var(--mute);line-height:1}
+#icfPop{position:fixed;z-index:55;background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.14);padding:10px;animation:ntIn .14s ease-out;max-width:calc(100vw - 16px)}
+#icfPop .ih{font-size:12.5px;font-weight:600;color:var(--mute);margin:0 2px 8px}
+#icfPop .ir{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+#icfPop .ir button{position:relative;display:grid;place-items:center;min-width:40px;height:40px;border-radius:10px;background:var(--bg);border:0;padding:0 6px}
+#icfPop .ir button.all{font-size:13px;font-weight:600;padding:0 12px}
+#icfPop .ir button.on{box-shadow:inset 0 0 0 2px var(--ink);background:var(--paper)}
+#icfPop .ir button:disabled{opacity:.3}
+#icfPop .off{margin-top:8px;width:100%;height:34px;border-radius:9px;border:0;background:none;color:var(--mute);font-size:13px}
+#icfPop .off:hover{background:var(--bg);color:var(--ink)}
+#svg .dimF{opacity:.8}
