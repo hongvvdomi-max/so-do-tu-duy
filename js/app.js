@@ -623,7 +623,7 @@ let hovId = null;
 function starH(o) {
   const p = S(o.x + o.w, o.y), x = p.x + 1, y = p.y - 1, r = 6.2, ri = 2.7;
   let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? ri : r; d += (i ? 'L' : 'M') + (x + rr * Math.cos(a)).toFixed(1) + ' ' + (y + rr * Math.sin(a)).toFixed(1); }
-  return `<g data-h="ico:${o.n.id}" class="starH"><title>Chèn biểu tượng</title><circle cx="${x}" cy="${y}" r="17" fill="transparent"/><circle cx="${x}" cy="${y}" r="11" style="fill:var(--paper);stroke:var(--line);stroke-width:1.2"/><path d="${d}Z" style="fill:#f5b700;stroke:#e0a100;stroke-width:.8;stroke-linejoin:round"/></g>`;
+  return `<g data-h="ico:${o.n.id}" class="starH"><title>Chèn biểu tượng</title><circle cx="${x}" cy="${y}" r="17" fill="transparent"/><circle cx="${x}" cy="${y}" r="11" style="fill:var(--paper);stroke:var(--line);stroke-width:1.2"/><path d="${d}Z" style="fill:none;stroke:var(--mute);stroke-width:1.3;stroke-linejoin:round"/></g>`;
 }
 function nodeHandles(o) {
   const out = [], n = o.n, k = vw.k;
@@ -693,53 +693,29 @@ function drawUI() {
   }
   uiG.innerHTML = h;
 }
-/* Lọc theo biểu tượng: 5 nhóm chính; bấm nhóm là lọc cả nhóm, trong nhóm chọn được từng biểu tượng */
-const ICF = [['Đánh dấu', 'star'], ['Cảnh báo', 'warn'], ['Cấm, hủy', 'noent'], ['Ưu tiên', 'p1'], ['Tiến độ', 'g25']].map(([nm, rep]) => ({nm, rep, ids: (ICON_GROUPS.find(x => x[0] === nm) || [0, []])[1]}));
-let icF = null; // {mid, gi, ids: Set | null}
-const icfPop = document.createElement('div'); icfPop.id = 'icfPop'; icfPop.hidden = true; document.body.appendChild(icfPop);
-function icfSet() {
-  if (!icF || icF.mid !== map.id || view !== 'map') return null;
-  return icF.ids && icF.ids.size ? icF.ids : new Set(ICF[icF.gi].ids);
-}
-function icfCounts() {
-  const c = {}; walk(map.root, n => { for (const k of new Set(n.icons || [])) c[k] = (c[k] || 0) + 1; });
-  return c;
-}
+/* Lọc theo biểu tượng: thanh lọc liệt kê đúng những biểu tượng đang có trong sơ đồ (ngôi sao đứng đầu).
+   Bấm một biểu tượng để lọc, bấm thêm cái khác để lọc cùng lúc, bấm lại để bỏ */
+const ICORD = ['star', ...ICON_GROUPS.flatMap(x => x[1]).filter(k => k !== 'star')];
+let icF = null; // {mid, ids: Set}
+function icfSet() { return icF && icF.mid === map.id && view === 'map' && icF.ids.size ? icF.ids : null; }
 function icfSync() {
-  const el = $('#icf'), c = icfCounts(), gc = ICF.map(G => { let t = 0; walk(map.root, n => { if ((n.icons || []).some(k => G.ids.includes(k))) t++; }); return t; });
-  if (icF && (icF.mid !== map.id || !gc[icF.gi])) { icF = null; icfPop.hidden = true; }
-  const any = gc.some(Boolean);
-  el.hidden = !any || view !== 'map';
-  if (el.hidden) { icfPop.hidden = true; return; }
-  el.innerHTML = ICF.map((G, i) => `<button data-i="${i}" class="${icF && icF.gi === i ? 'on' : ''}" ${gc[i] ? '' : 'disabled'} title="Lọc: ${G.nm}${gc[i] ? ' · ' + gc[i] + ' ô' : ''}" aria-pressed="${!!(icF && icF.gi === i)}">${iconSVG(icF && icF.gi === i && icF.ids && icF.ids.size === 1 ? [...icF.ids][0] : G.rep, 20)}${gc[i] ? `<small>${gc[i]}</small>` : ''}</button>`).join('');
-  if (!icfPop.hidden) icfPopDraw(c);
-}
-function icfPopDraw(c = icfCounts()) {
-  if (!icF) { icfPop.hidden = true; return; }
-  const G = ICF[icF.gi], all = !icF.ids || !icF.ids.size;
-  icfPop.innerHTML = `<div class="ih">${G.nm}</div><div class="ir"><button data-k="*" class="all${all ? ' on' : ''}">Cả nhóm</button>${G.ids.map(k => `<button data-k="${k}" class="${!all && icF.ids.has(k) ? 'on' : ''}" ${c[k] ? '' : 'disabled'} title="${ICONS[k].n}">${iconSVG(k, 22)}${c[k] ? `<small>${c[k]}</small>` : ''}</button>`).join('')}</div><button class="off" data-k="-">Bỏ lọc</button>`;
-  const b = $('#icf').querySelector(`[data-i="${icF.gi}"]`);
-  icfPop.hidden = false;
-  if (b) { const r = b.getBoundingClientRect(), w = icfPop.offsetWidth; icfPop.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + 'px'; icfPop.style.top = r.bottom + 8 + 'px'; }
+  const el = $('#icf'), c = {}; walk(map.root, n => { for (const k of new Set(n.icons || [])) if (ICONS[k]) c[k] = (c[k] || 0) + 1; });
+  if (icF && icF.mid !== map.id) icF = null;
+  if (icF) { for (const k of [...icF.ids]) if (!c[k]) icF.ids.delete(k); if (!icF.ids.size) icF = null; }
+  const used = ICORD.filter(k => c[k]);
+  el.hidden = !used.length || view !== 'map';
+  if (el.hidden) return;
+  const key = used.map(k => k + c[k] + (icF && icF.ids.has(k) ? '*' : '')).join(',');
+  if (el.dataset.k === key) return; el.dataset.k = key;
+  el.innerHTML = used.map(k => { const on = !!(icF && icF.ids.has(k)); return `<button data-k="${k}" class="${on ? 'on' : ''}" title="Lọc: ${ICONS[k].n} · ${c[k]} ô" aria-pressed="${on}">${iconSVG(k, 20)}<small>${c[k]}</small></button>`; }).join('') + (icF ? '<button class="x" data-k="-" title="Bỏ lọc" aria-label="Bỏ lọc"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : '');
 }
 $('#icf').addEventListener('click', e => {
-  const b = e.target.closest('button[data-i]'); if (!b) return;
-  const i = +b.dataset.i;
-  if (icF && icF.gi === i) { icF = null; icfPop.hidden = true; }
-  else { icF = {mid: map.id, gi: i, ids: null}; icfPop.hidden = false; }
-  render(); if (!icfPop.hidden) icfPopDraw();
-});
-icfPop.addEventListener('click', e => {
-  const b = e.target.closest('button[data-k]'); if (!b || !icF) return;
+  const b = e.target.closest('button[data-k]'); if (!b) return;
   const k = b.dataset.k;
-  if (k === '-') { icF = null; icfPop.hidden = true; }
-  else if (k === '*') icF.ids = null;
-  else { if (!icF.ids) icF.ids = new Set(); icF.ids.has(k) ? icF.ids.delete(k) : icF.ids.add(k); }
-  render(); if (icF) icfPopDraw();
+  if (k === '-') icF = null;
+  else { if (!icF) icF = {mid: map.id, ids: new Set()}; icF.ids.has(k) ? icF.ids.delete(k) : icF.ids.add(k); if (!icF.ids.size) icF = null; }
+  render();
 });
-addEventListener('pointerdown', e => { if (!icfPop.hidden && !e.target.closest('#icfPop,#icf')) icfPop.hidden = true; }, true);
-addEventListener('resize', () => { if (!icfPop.hidden) icfPopDraw(); });
-$('#strip').addEventListener('scroll', () => { if (!icfPop.hidden) icfPopDraw(); }, {passive: true});
 function header() {
   $('#ttlT').textContent = map.root.text.split('\n')[0] || 'Chưa đặt tên';
   $('#ttlS').textContent = ro ? 'Chỉ xem' : (map.sample ? 'Sơ đồ mẫu, cứ sửa thoải mái · ' : '') + LAYN[map.layout] + ' · ' + count(map.root) + ' ý';
@@ -2117,7 +2093,6 @@ addEventListener('keydown', e => {
   if (mod || ro) return;
   // Chỉ phím Delete mới xóa. Bỏ phím xóa lùi vì bộ gõ tiếng Việt tự gửi phím này khi gõ dấu.
   if (e.isComposing || k === 'Process' || e.keyCode === 229) return;
-  if (k === 'Escape' && !icfPop.hidden) { icfPop.hidden = true; return; }
   if (k === 'Escape') { closeCtx(); if (draft) { draft = null; snapMark = null; } else if (polyDraft) polyDraft = null; else if (isMulti() || multiOn) { clearMulti(); multiOn = false; } else if (fpOn) closeFP(); else if (ssel) ssel = null; else if (drawOn) { drawOn = false; tool = 'select'; } else sel = null; render(); return; }
   if (k === 'F2' && ssel) { e.preventDefault(); editShape(ssel); return; }
   if (k === 'Delete' && (isMulti() || ssel)) { e.preventDefault(); if (isMulti()) delSelected(); else shapeAct('del'); return; }
@@ -2679,7 +2654,7 @@ window.MM = {get map() { return map; }, commit, render, get L() { return L; }, g
 try { navigator.storage?.persist?.(); } catch (x) {}
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 20;
+const APPV = 21;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();
