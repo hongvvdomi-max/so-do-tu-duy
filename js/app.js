@@ -143,7 +143,7 @@ function look(o) {
   else if (fm === 'white') fill = '@paper';
   if (s.tc) text = s.tc;
   const has = s.bs ? s.bs !== 'none' : (s.bd ? s.bd !== 'none' : fm !== 'solid');
-  if (has) { stroke = s.bc || (base === '@root' || (fm === 'solid' && !s.fc) ? '@ink' : base); sw = s.bw || (s.bd === 'thick' ? 3 : 1.6); dash = dashOf(s.bs, sw); }
+  if (has) { stroke = s.bc || (base === '@root' || (fm === 'solid' && !s.fc) ? '@ink' : base); sw = s.bw || (s.bd === 'thick' ? 3 : 1.6) * (d >= 3 ? .6 : 1); dash = dashOf(s.bs, sw); }
   return {fill, text, stroke, sw, dash, shape: s.sh || 'round', base, ta: s.ta || 'center', u: !!s.u};
 }
 
@@ -355,7 +355,8 @@ function taper(c, w0, w1) {
   for (let i = Rt.length - 2; i >= 0; i--) out.push(['L', Rt[i][0], Rt[i][1]]);
   out.push(['Z']); return out;
 }
-const EW = (k, lay) => lay === 'org' ? (k.d === 1 ? 1.9 : 1.5) : k.d === 1 ? 3 : k.d === 2 ? 2.1 : 1.6;
+// Đường nối tới ô cấp 3 trở đi mảnh lại còn 60%
+const EW = (k, lay) => (lay === 'org' ? (k.d === 1 ? 1.9 : 1.5) : k.d === 1 ? 3 : k.d === 2 ? 2.1 : 1.6) * (k.d >= 3 ? .6 : 1);
 function braceC(b, so) {
   const {or, dir, at, c0, c1} = b, w = 12 * dir, m = (c0 + c1) / 2, r = Math.max(2, Math.min(8, (c1 - c0) / 4)), E = entry(so);
   if (or === 'h') { const xm = at + w / 2, xe = at + w; return [['M', at, c0], ['Q', xm, c0, xm, c0 + r], ['L', xm, m - r], ['Q', xm, m, xe, m], ['Q', xm, m, xm, m + r], ['L', xm, c1 - r], ['Q', xm, c1, at, c1], ['M', xe, m], ['L', E.x, E.y]]; }
@@ -366,7 +367,7 @@ const togglePos = o => o.lk ? {x: o.x + 12, y: o.y + o.h + 10} : o.or === 'h' ? 
 function nodeItems(o, push, op) {
   const n = o.n, lk = look(o), gk = 'n:' + n.id, {x, y, w, h, st} = o;
   if (op.ui && op.hiF && op.hiF.has(n.id)) push({t: 'p', c: rrC(x - 4, y - 4, w + 8, h + 8, (lk.shape === 'pill' ? h / 2 : st.r) + 4), s: '#f5b700', w: 2.5, ui: 1, g: gk});
-  if (op.ui && (op.sel === n.id || (op.sels && op.sels.has(n.id)))) push({t: 'p', c: rrC(x - 5, y - 5, w + 10, h + 10, (lk.shape === 'pill' ? h / 2 : st.r) + 5), s: '@sel', w: 2.5, ui: 1, g: gk});
+  if (op.ui && (op.sel === n.id || (op.sels && op.sels.has(n.id)))) push({t: 'p', c: rrC(x - 5, y - 5, w + 10, h + 10, (lk.shape === 'pill' ? h / 2 : st.r) + 5), s: '@sel', w: 1.25, ui: 1, g: gk});
   if (op.ui && op.drop === n.id) push({t: 'p', c: rrC(x - 6, y - 6, w + 12, h + 12, st.r + 6), s: '#ff5a36', w: 3, ui: 1, g: gk});
   if (lk.shape === 'line') {
     push({t: 'p', c: rrC(x, y, w, h, 4), f: 'transparent', g: gk, ui: 1});
@@ -617,7 +618,8 @@ function apply() {
   if (ed) placeEd();
 }
 const S = (x, y) => ({x: vw.x + x * vw.k, y: vw.y + y * vw.k});
-function plusH(x, y, h) { return `<g data-h="${h}"><circle cx="${x}" cy="${y}" r="20" fill="transparent"/><circle cx="${x}" cy="${y}" r="12.5" style="fill:var(--paper);stroke:var(--sel);stroke-width:1.8"/><path d="M${x - 5.5} ${y}H${x + 5.5}M${x} ${y - 5.5}V${y + 5.5}" style="stroke:var(--sel);stroke-width:2;stroke-linecap:round"/></g>`; }
+// Nút + quanh ô đang chọn: nhỏ và nhạt (60%), vùng bấm vẫn rộng cho ngón tay
+function plusH(x, y, h) { return `<g data-h="${h}" class="plusH"><circle cx="${x}" cy="${y}" r="15" fill="transparent"/><g class="pv"><circle cx="${x}" cy="${y}" r="7.5" style="fill:var(--paper);stroke:var(--sel);stroke-width:1.2"/><path d="M${x - 3.3} ${y}H${x + 3.3}M${x} ${y - 3.3}V${y + 3.3}" style="stroke:var(--sel);stroke-width:1.3;stroke-linecap:round"/></g></g>`; }
 // Ngôi sao nhỏ ở góc trên bên phải ô: bấm là mở bảng Biểu tượng
 let hovId = null;
 function starH(o) {
@@ -632,20 +634,20 @@ function nodeHandles(o) {
     const lay = map.layout, sides = lay === 'balanced' ? ['R', 'L', 'U', 'D'] : lay === 'right' ? ['R'] : lay === 'left' ? ['L'] : ['D'];
     for (const s of sides) {
       const p = s === 'R' ? S(o.x + o.w, o.y + o.h / 2) : s === 'L' ? S(o.x, o.y + o.h / 2) : s === 'U' ? S(o.x + o.w / 2, o.y) : S(o.x + o.w / 2, o.y + o.h);
-      out.push([p.x + (s === 'R' ? 26 : s === 'L' ? -26 : 0), p.y + (s === 'D' ? 26 : s === 'U' ? -26 : 0), 'side:' + s]);
+      out.push([p.x + (s === 'R' ? 22 : s === 'L' ? -22 : 0), p.y + (s === 'D' ? 22 : s === 'U' ? -22 : 0), 'side:' + s]);
     }
     return out;
   }
-  const off = n.children.length ? Math.max(44, 26 * k + 18) : 26;
+  const off = n.children.length ? Math.max(44, 26 * k + 18) : 20;
   if (o.or === 'l') {
     const p = S(o.x + o.w, o.y + o.h / 2), t = S(o.x + o.w / 2, o.y), b = S(o.x + o.w / 2, o.y + o.h);
-    out.push([p.x + 26, p.y, 'child'], [t.x, t.y - 22, 'before'], [b.x, b.y + 22, 'after']);
+    out.push([p.x + 20, p.y, 'child'], [t.x, t.y - 18, 'before'], [b.x, b.y + 18, 'after']);
   } else if (o.or === 'h') {
     const p = S(o.dir > 0 ? o.x + o.w : o.x, o.y + o.h / 2), t = S(o.x + o.w / 2, o.y), b = S(o.x + o.w / 2, o.y + o.h);
-    out.push([p.x + o.dir * off, p.y, 'child'], [t.x, t.y - 22, 'before'], [b.x, b.y + 22, 'after']);
+    out.push([p.x + o.dir * off, p.y, 'child'], [t.x, t.y - 18, 'before'], [b.x, b.y + 18, 'after']);
   } else {
     const p = S(o.x + o.w / 2, o.dir > 0 ? o.y + o.h : o.y), a = S(o.x, o.y + o.h / 2), b = S(o.x + o.w, o.y + o.h / 2);
-    out.push([p.x, p.y + o.dir * off, 'child'], [a.x - 22, a.y, 'before'], [b.x + 22, b.y, 'after']);
+    out.push([p.x, p.y + o.dir * off, 'child'], [a.x - 18, a.y, 'before'], [b.x + 18, b.y, 'after']);
   }
   return out;
 }
@@ -2654,7 +2656,7 @@ window.MM = {get map() { return map; }, commit, render, get L() { return L; }, g
 try { navigator.storage?.persist?.(); } catch (x) {}
 /* Tự cập nhật: mỗi lần mở hoặc quay lại app (có mạng) thì hỏi bản mới.
    Có bản mới: vừa mở app hoặc đang ở màn hình chính thì tải lại ngay; đang làm dở thì đợi lần quay lại app. */
-const APPV = 21;
+const APPV = 22;
 $('#ver').textContent = 'Phiên bản ' + APPV;
 if ('serviceWorker' in navigator && isSecureContext) {
   const hadCtl = !!navigator.serviceWorker.controller, t0 = Date.now();
